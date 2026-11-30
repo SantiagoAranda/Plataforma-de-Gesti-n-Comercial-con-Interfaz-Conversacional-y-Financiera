@@ -214,6 +214,7 @@ export default function SaleDetailsModal({
             sale={sale}
             expanded={true}
             onCancelComposer={onClose}
+            onConfirmSale={canConfirm && onConfirm && !confirming ? handleConfirmAction : undefined}
             onSave={() => { }}
             taxSettingsEnabled={taxSettingsEnabled}
           />
