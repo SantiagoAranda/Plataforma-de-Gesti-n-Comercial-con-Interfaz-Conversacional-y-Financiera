@@ -93,7 +93,7 @@ const CONTRACT_TERMINATION_DISABLED_MESSAGE =
 const DATED_OVERTIME_REQUIRED_MESSAGE =
   'Las horas extra deben registrarse como una novedad fechada del período.';
 const PERIODIC_PAYROLL_DAILY_VALIDITY_MESSAGE =
-  'Las nÃ³minas anteriores a agosto de 2026 requieren cÃ¡lculo por vigencias diarias y todavÃ­a no estÃ¡n habilitadas.';
+  'Las nóminas anteriores a agosto de 2026 requieren cálculo por vigencias diarias y todavía no están habilitadas.';
 
 type SettlementScope = 'CURRENT_YEAR' | 'CURRENT_SEMESTER_CUTOFF';
 
@@ -763,21 +763,39 @@ export class PayrollService {
         'Employee has an active contract. Terminate or settle the contract before inactivating.',
       );
     }
-    // Only the latest contract matters: older versions were superseded by createContract.
-    const latestContract = await this.prisma.employeeContract.findFirst({
+    // Every contract is checked, so superseding an old contract with history by an
+    // empty one cannot skip the termination flow. Contracts superseded before a
+    // definitive settlement are covered by it (condition changes, not terminations).
+    const contracts = await this.prisma.employeeContract.findMany({
       where: { businessId, employeeId: id },
-      orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
-      select: { id: true },
+      select: { id: true, startDate: true },
     });
-    if (
-      latestContract &&
-      (await this.contractNeedsTerminationFlow(
+    const settled = await this.prisma.payrollContractSettlement.findMany({
+      where: {
         businessId,
-        latestContract.id,
-        this.prisma,
-      ))
-    ) {
-      throw new BadRequestException(TERMINATION_FLOW_REQUIRED_MESSAGE);
+        employeeId: id,
+        type: PayrollSettlementType.REAL_TERMINATION,
+        status: {
+          in: [PayrollSettlementStatus.CALCULATED, PayrollSettlementStatus.POSTED],
+        },
+      },
+      select: { contract: { select: { startDate: true } } },
+    });
+    const lastSettledStart = Math.max(
+      -Infinity,
+      ...settled.map((item) => item.contract.startDate.getTime()),
+    );
+    for (const contract of contracts) {
+      if (contract.startDate.getTime() <= lastSettledStart) continue;
+      if (
+        await this.contractNeedsTerminationFlow(
+          businessId,
+          contract.id,
+          this.prisma,
+        )
+      ) {
+        throw new BadRequestException(TERMINATION_FLOW_REQUIRED_MESSAGE);
+      }
     }
     await this.prisma.employee.update({
       where: { id },
@@ -1884,7 +1902,7 @@ export class PayrollService {
       period.status !== PayrollPeriodStatus.CALCULATED
     ) {
       throw new BadRequestException(
-        'Solo una liquidaciÃ³n calculada puede confirmarse contablemente.',
+        'Solo una liquidación calculada puede confirmarse contablemente.',
       );
     }
     if (
@@ -4553,7 +4571,7 @@ export class PayrollService {
     }
     if (period.status !== PayrollPeriodStatus.CALCULATED) {
       throw new BadRequestException(
-        'Primero debes calcular la nÃ³mina antes de confirmar la liquidaciÃ³n.',
+        'Primero debes calcular la nómina antes de confirmar la liquidación.',
       );
     }
 
@@ -6502,10 +6520,18 @@ export class PayrollService {
     }
   }
 
-  /** The final salary must already be processed so the employee is never dropped early. */
+  /**
+   * The final salary must already be processed, and with the same end date the
+   * termination will use, so the employee is never dropped early nor paid for
+   * days after leaving. Read-only: never recalculates anything.
+   */
   private async assertFinalPayrollCalculated(
     businessId: string,
-    contract: { id: string; paymentCycle: PayrollPaymentCycle },
+    contract: {
+      id: string;
+      paymentCycle: PayrollPaymentCycle;
+      startDate: Date;
+    },
     endDate: Date,
     tx: PayrollTx,
   ) {
@@ -6520,31 +6546,83 @@ export class PayrollService {
     ) {
       return;
     }
-    const installmentNumber =
+    const endKey = this.startOfUtcDay(endDate).getTime();
+    // Installments the employee actually worked in the final month.
+    const installments =
       contract.paymentCycle === PayrollPaymentCycle.BIWEEKLY
-        ? endDate.getUTCDate() <= 15
-          ? 1
-          : 2
-        : undefined;
-    const run = await tx.payrollRun.findFirst({
-      where: {
-        businessId,
-        contractId: contract.id,
-        period: {
-          year,
-          month,
-          paymentCycle: contract.paymentCycle,
-          ...(installmentNumber ? { installmentNumber } : {}),
+        ? [1, 2]
+        : [1];
+    for (const installmentNumber of installments) {
+      const ref = {
+        year,
+        month,
+        paymentCycle: contract.paymentCycle,
+        installmentNumber,
+      };
+      const { from, to } = this.periodBounds(ref);
+      if (
+        from.getTime() > endKey ||
+        to.getTime() <= this.startOfUtcDay(contract.startDate).getTime()
+      ) {
+        continue;
+      }
+      const label = `${String(month).padStart(2, '0')}/${year}${contract.paymentCycle === PayrollPaymentCycle.BIWEEKLY ? ` (quincena ${installmentNumber})` : ''}`;
+      const runs = await tx.payrollRun.findMany({
+        where: {
+          businessId,
+          contractId: contract.id,
+          period: {
+            year,
+            month,
+            paymentCycle: contract.paymentCycle,
+            ...(contract.paymentCycle === PayrollPaymentCycle.BIWEEKLY
+              ? { installmentNumber }
+              : {}),
+          },
         },
-      },
-      select: { id: true },
-    });
-    if (!run) {
-      const label = `${String(month).padStart(2, '0')}/${year}${installmentNumber ? ` (quincena ${installmentNumber})` : ''}`;
-      throw new BadRequestException({
-        code: 'FINAL_PAYROLL_REQUIRED',
-        message: `Calculá la nómina de ${label} de este empleado antes de confirmar la desvinculación.`,
+        select: {
+          postedAt: true,
+          usedParameters: true,
+          period: { select: { status: true } },
+        },
       });
+      if (!runs.length) {
+        throw new BadRequestException({
+          code: 'FINAL_PAYROLL_REQUIRED',
+          message: `Calculá la nómina de ${label} de este empleado antes de confirmar la desvinculación.`,
+        });
+      }
+      const lastDayInPeriod = to.getTime() - 24 * 60 * 60 * 1000;
+      const expected = Math.min(endKey, lastDayInPeriod);
+      for (const run of runs) {
+        const snapshot = (run.usedParameters as Prisma.JsonObject | null)
+          ?.contractSnapshot as Prisma.JsonObject | undefined;
+        // Old runs without the snapshot key cannot be verified: never assume valid.
+        const verifiable = !!snapshot && 'endDate' in snapshot;
+        const snapshotEnd =
+          verifiable && typeof snapshot.endDate === 'string'
+            ? this.startOfUtcDay(new Date(snapshot.endDate)).getTime()
+            : Infinity;
+        if (verifiable && Math.min(snapshotEnd, lastDayInPeriod) === expected) {
+          continue;
+        }
+        const posted =
+          !!run.postedAt ||
+          run.period.status === PayrollPeriodStatus.POSTED ||
+          run.period.status === PayrollPeriodStatus.CLOSED;
+        if (posted) {
+          throw new ConflictException({
+            code: 'FINAL_PAYROLL_POSTED_MISMATCH',
+            message: verifiable
+              ? `La nómina de ${label} ya fue contabilizada con otra fecha de finalización. No se puede confirmar la desvinculación con esta fecha.`
+              : `La nómina de ${label} ya fue contabilizada y no registra la fecha de finalización usada. No se puede verificar ni confirmar la desvinculación.`,
+          });
+        }
+        throw new BadRequestException({
+          code: 'FINAL_PAYROLL_OUTDATED',
+          message: `La nómina de ${label} se calculó con otra fecha de finalización. Registrá esta fecha en el contrato y recalculá esa nómina antes de confirmar la desvinculación.`,
+        });
+      }
     }
   }
 

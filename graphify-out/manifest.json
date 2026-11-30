@@ -906,15 +906,15 @@
     "semantic_hash": ""
   },
   "backend/src/payroll/payroll.service.spec.ts": {
-    "mtime": 1795568968.207139,
-    "seen": 1795569054.644988,
-    "ast_hash": "6af7e8fac6bc889a960689b2f5f580f8",
+    "mtime": 1795616660.513277,
+    "seen": 1795618568.6969626,
+    "ast_hash": "d2c137a5267198a2b0db9079b95839a4",
     "semantic_hash": ""
   },
   "backend/src/payroll/payroll.service.ts": {
-    "mtime": 1795566007.146835,
-    "seen": 1795569054.644988,
-    "ast_hash": "fcf531f26f24c90d93fade2c620d4b64",
+    "mtime": 1795616660.5047805,
+    "seen": 1795618568.6969626,
+    "ast_hash": "60ea610779ee45f6a1a8edc8a076edb9",
     "semantic_hash": ""
   },
   "backend/src/prisma/prisma.module.ts": {
@@ -1368,9 +1368,9 @@
     "semantic_hash": "9317996730c197b337e42a9d3cefe8bf"
   },
   "backend/test/payroll-advanced-audits.e2e-spec.ts": {
-    "mtime": 1795565969.263129,
-    "seen": 1795569054.66266,
-    "ast_hash": "da8d0e2b3b2cf09e7ad8ec539c082d5b",
+    "mtime": 1795616548.207293,
+    "seen": 1795618568.7134867,
+    "ast_hash": "c8156211aafda87660309856da45373b",
     "semantic_hash": ""
   },
   "backend/test/payroll-legal-fixtures.ts": {
@@ -1380,9 +1380,9 @@
     "semantic_hash": "e04d99830764addb0618222d59aa210b"
   },
   "backend/test/payroll-payments.e2e-spec.ts": {
-    "mtime": 1793997253.6180882,
-    "seen": 1794172669.428216,
-    "ast_hash": "577d9bfd1b926304fe9a9f3852831af2",
+    "mtime": 1795616635.5712204,
+    "seen": 1795618568.7134867,
+    "ast_hash": "380d9f5f4b32e9b050621d7b6386041b",
     "semantic_hash": ""
   },
   "backend/test/purchase-presentations-concurrency.e2e-spec.ts": {
@@ -1518,9 +1518,9 @@
     "semantic_hash": "bdf57a10a0d8e15a448bf8d91da87015"
   },
   "frontend/app/(app)/nomina/page.tsx": {
-    "mtime": 1795566842.8175967,
-    "seen": 1795569054.670223,
-    "ast_hash": "60c0cfcc9d35d017ca0f0e862c869efb",
+    "mtime": 1796047615.9572523,
+    "seen": 1796047984.867973,
+    "ast_hash": "f1a7d18ea75f4717a4f424ae5b9fea9d",
     "semantic_hash": ""
   },
   "frontend/app/(app)/perfil/page.tsx": {
@@ -2286,10 +2286,10 @@
     "semantic_hash": "5569c2c4d94637021b829936ec0aecec"
   },
   "frontend/src/components/shared/DayPickerCalendar.tsx": {
-    "mtime": 1789512660.7170713,
-    "seen": 1794172669.428216,
-    "ast_hash": "b90736c6e335d689570372af564617ea",
-    "semantic_hash": "b90736c6e335d689570372af564617ea"
+    "mtime": 1796046810.3057094,
+    "seen": 1796047984.9138324,
+    "ast_hash": "d089b5a408e6b704a8dec56b64b399dc",
+    "semantic_hash": ""
   },
   "frontend/src/components/shared/EmptyStateCard.tsx": {
     "mtime": 1787442085.1886895,
@@ -2364,10 +2364,10 @@
     "semantic_hash": "0d0bd014dfc7d7777a34ca1df20a8a6a"
   },
   "frontend/src/components/ui/CustomSelect.tsx": {
-    "mtime": 1789512660.7264771,
-    "seen": 1794172669.428216,
-    "ast_hash": "c2afb698ff4602ee30ba63454879a5ab",
-    "semantic_hash": "c2afb698ff4602ee30ba63454879a5ab"
+    "mtime": 1796046982.7425728,
+    "seen": 1796047984.9188342,
+    "ast_hash": "46e2cbc9383f623e38360676f2823d28",
+    "semantic_hash": ""
   },
   "frontend/src/components/ui/ItemImageViewer.tsx": {
     "mtime": 1784946249.2295704,
@@ -2616,9 +2616,9 @@
     "semantic_hash": "bcce0bf76c1557f200dca358a50e1a69"
   },
   "frontend/src/lib/payroll/api.ts": {
-    "mtime": 1795566328.8834505,
-    "seen": 1795569054.7209668,
-    "ast_hash": "428653c4a821953ac6ac2d6172145572",
+    "mtime": 1795657738.6867702,
+    "seen": 1796047984.936348,
+    "ast_hash": "5a41cc9ab53b4c54ebbc690dd7687d9b",
     "semantic_hash": ""
   },
   "frontend/src/lib/push/api.ts": {
@@ -4158,21 +4158,33 @@
     "semantic_hash": ""
   },
   "frontend/src/components/payroll/SheetShell.tsx": {
-    "mtime": 1795566313.6642985,
-    "seen": 1795569054.6980596,
-    "ast_hash": "2ae41ac59e05d78bde09c8f4e706815b",
+    "mtime": 1795656982.0538983,
+    "seen": 1796047984.9038212,
+    "ast_hash": "608e2aab790bba19552d5766caf60e86",
     "semantic_hash": ""
   },
   "frontend/src/components/payroll/payrollTermination.test.cjs": {
-    "mtime": 1795568763.5697281,
-    "seen": 1795569054.6980596,
-    "ast_hash": "83f877d49db60d5dbc72f998010f37f5",
+    "mtime": 1795656982.0549078,
+    "seen": 1796047984.9038212,
+    "ast_hash": "b210dde52d1e422bcba07926ff591ac6",
     "semantic_hash": ""
   },
   "frontend/AGENTS.md": {
     "mtime": 1795567149.8944964,
     "seen": 1795569054.7432501,
     "ast_hash": "c98dbebb744eadc1acc4b9f58bfe0f42",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/shared/DayPickerCalendar.test.cjs": {
+    "mtime": 1796046811.5174093,
+    "seen": 1796047984.9138324,
+    "ast_hash": "9c84e2a99c3ccba33298248aeb67b75c",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/ui/CustomSelect.test.cjs": {
+    "mtime": 1796046993.6364205,
+    "seen": 1796047984.9188342,
+    "ast_hash": "64fafcb3cffc47c278ff085f98af22e4",
     "semantic_hash": ""
   },
   "backend/package-lock.json": {

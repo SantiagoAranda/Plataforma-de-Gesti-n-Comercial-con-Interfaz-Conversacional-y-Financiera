@@ -429,6 +429,8 @@ async function payrollRequest<T>(
     }
     return response;
   } catch (error) {
+    // A request cancelled by its caller (e.g. the employee was deleted) is not a failure.
+    if (options.signal?.aborted) throw error;
     if (shouldLogPayroll) {
       const appError = error instanceof AppApiError ? error : null;
       const detailsMessage = Array.isArray(appError?.details?.message)
@@ -704,10 +706,11 @@ export const payrollApi = {
   getSettlement(id: string) {
     return payrollRequest<Settlement>(`/payroll/settlements/${id}`);
   },
-  simulateSettlement(contractId: string, payload: SimulateSettlementPayload = {}) {
+  simulateSettlement(contractId: string, payload: SimulateSettlementPayload = {}, signal?: AbortSignal) {
     return payrollRequest<Settlement>(`/payroll/contracts/${contractId}/settlements/simulate`, {
       method: "POST",
       body: JSON.stringify(payload),
+      signal,
     });
   },
   createSettlement(contractId: string, payload: CreateSettlementPayload) {
@@ -721,9 +724,10 @@ export const payrollApi = {
       method: "POST",
     });
   },
-  listBenefitPayments(contractId: string) {
+  listBenefitPayments(contractId: string, signal?: AbortSignal) {
     return payrollRequest<PayrollBenefitPayment[]>(
       `/payroll/contracts/${contractId}/benefit-payments`,
+      { signal },
     );
   },
   createBenefitPayment(
