@@ -24,7 +24,8 @@ export default function CommercialDocumentViewer({
   data: CommercialDocumentData;
   className?: string;
 }) {
-  const [format, setFormat] = useState<DocumentFormat>("carta");
+  // El ticket es la presentación principal; Carta queda como segunda opción.
+  const [format, setFormat] = useState<DocumentFormat>("ticket");
   const [width, setWidth] = useState<TicketWidth>(80);
   const [showPrices, setShowPrices] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -103,8 +104,8 @@ export default function CommercialDocumentViewer({
     <div className={`flex flex-col gap-3 ${className ?? ""}`}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex rounded-full bg-slate-100 p-1">
-          <button type="button" className={seg(format === "carta")} onClick={() => setFormat("carta")}>Carta</button>
-          <button type="button" className={seg(format === "ticket")} onClick={() => setFormat("ticket")}>Ticket</button>
+          <button type="button" aria-pressed={format === "ticket"} className={seg(format === "ticket")} onClick={() => setFormat("ticket")}>Ticket</button>
+          <button type="button" aria-pressed={format === "carta"} className={seg(format === "carta")} onClick={() => setFormat("carta")}>Carta</button>
         </div>
         {format === "ticket" && (
           <div className="flex rounded-full bg-slate-100 p-1">
