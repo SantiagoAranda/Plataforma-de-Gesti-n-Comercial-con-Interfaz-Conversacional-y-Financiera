@@ -86,6 +86,7 @@ export type PayrollRun = {
   contractId: string;
   employee: Employee;
   contract?: Contract | null;
+  baseSalary?: MoneyLike;
   salaryEarned: MoneyLike;
   transportAllowance: MoneyLike;
   connectivityAllowance?: MoneyLike;
@@ -116,6 +117,7 @@ export type PayrollRun = {
   usedParameters?: PayrollRunUsedParameters;
   payments?: PayrollPayment[];
   preview?: boolean;
+  estimatedSegments?: { slot: "Q1" | "Q2"; netPay: MoneyLike; realEmployerCost: MoneyLike }[];
   warnings?: string[];
 };
 
@@ -189,6 +191,8 @@ export type PayrollPreparationCandidatesResult = {
 
 export type Settlement = {
   id: string;
+  /** Simulation only: why the definitive confirmation would be rejected. */
+  confirmationBlocker?: { code: string; message: string } | null;
   employeeId: string;
   contractId: string;
   startDate: string;
@@ -498,6 +502,10 @@ export const payrollApi = {
   },
   listEmployees() {
     return payrollRequest<Employee[]>("/payroll/employees?isActive=true");
+  },
+  // History display only: archived employees must never feed new payroll actions.
+  listArchivedEmployees() {
+    return payrollRequest<Employee[]>("/payroll/employees?isActive=false");
   },
   getEmployee(employeeId: string) {
     return payrollRequest<Employee>(`/payroll/employees/${employeeId}`);

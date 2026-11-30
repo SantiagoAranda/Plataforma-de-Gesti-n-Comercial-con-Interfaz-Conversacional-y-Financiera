@@ -601,7 +601,7 @@ describe('PayrollService payroll history rules', () => {
       if (dto.paymentCycle === PayrollPaymentCycle.MONTHLY) return { runs: [], totals: { netPay: '0', realEmployerCost: '0' } } as any;
       if (dto.installmentNumber === 1) return { runs: [q1], totals: { netPay: q1.netPay, realEmployerCost: q1.realEmployerCost } } as any;
       expect(history.get(employeeId)).toEqual(expect.objectContaining({ ibcAmount: expect.any(Prisma.Decimal), solidarityFund: expect.any(Prisma.Decimal), source: 'PREVIEW_Q1' }));
-      expect(options).toEqual({ usePreviewQ1History: true });
+      expect(options).toEqual({ usePreviewQ1History: true, useExistingPeriodId: true });
       return { runs: [q2], totals: { netPay: q2.netPay, realEmployerCost: q2.realEmployerCost } } as any;
     });
 
@@ -634,6 +634,32 @@ describe('PayrollService payroll history rules', () => {
       q1Applicable: false,
       installments: [{ installmentNumber: 1, netPay: '0' }, { installmentNumber: 2, netPay: '1634178' }],
     }));
+  });
+
+  it('keeps a Q1-only result without recalculating or changing its amounts', async () => {
+    const service = new PayrollService(createPrismaMock() as any);
+    const q1 = Object.freeze({ employeeId, contractId, netPay: '198', realEmployerCost: '250', baseSalary: '450' });
+    jest.spyOn(service, 'previewPayroll').mockImplementation(async (_businessId, dto) =>
+      ({ runs: dto.paymentCycle === 'BIWEEKLY' && dto.installmentNumber === 1 ? [q1] : [] }) as any,
+    );
+    const overview = await service.previewMonthlyOverview(businessId, { year: 2026, month: 8 });
+    expect(overview.totals).toEqual({ netPay: '198', realEmployerCost: '250' });
+    expect(overview.runs[0]).toMatchObject({ ...q1, installments: [
+      { installmentNumber: 1, netPay: '198' }, { installmentNumber: 2, netPay: '0' },
+    ] });
+  });
+
+  it('keeps the contract identity of each installment when contracts differ', async () => {
+    const service = new PayrollService(createPrismaMock() as any);
+    const first = { employeeId, contractId, netPay: '198', realEmployerCost: '250' };
+    const second = { ...first, contractId: 'replacement', netPay: '350', realEmployerCost: '400' };
+    jest.spyOn(service, 'previewPayroll').mockImplementation(async (_businessId, dto) =>
+      ({ runs: dto.paymentCycle === 'MONTHLY' ? [] : [dto.installmentNumber === 1 ? first : second] }) as any,
+    );
+    const overview = await service.previewMonthlyOverview(businessId, { year: 2026, month: 8 });
+    expect(overview.runs).toMatchObject([first, second]);
+    expect(new Set(overview.runs.map((run) => run.id)).size).toBe(2);
+    expect(overview.totals).toEqual({ netPay: '548', realEmployerCost: '650' });
   });
 
   it('sets Q2 solidarity to zero when the persisted provisional fund exceeds the final monthly due', async () => {
@@ -5046,12 +5072,65 @@ describe('PayrollService employee termination flow', () => {
     }
   });
 
+  it('blocks the settlement entry when provisions cannot be attributed unambiguously', async () => {
+    const reconciliationRun = (year: number) => ({
+      id: 'run-1',
+      period: {
+        year,
+        month: 10,
+        paymentCycle: PayrollPaymentCycle.MONTHLY,
+        installmentNumber: 1,
+      },
+    });
+    const prisma = settlementPrisma();
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        args?.where?.period
+          ? [finalRun('2026-10-31')]
+          : [reconciliationRun(2026)],
+      ),
+    );
+    // Posted movement without accounting role: its concept is unknown.
+    prisma.accountingMovement.findMany.mockResolvedValue([
+      { originId: 'run-1', accountingRole: null, metadata: null, amount: 1 },
+    ]);
+    await expect(
+      enabledService(prisma).createContractSettlement(
+        businessId,
+        contractId,
+        dto,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'SETTLEMENT_PROVISIONS_AMBIGUOUS' },
+    });
+
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        args?.where?.period
+          ? [finalRun('2026-10-31')]
+          : [reconciliationRun(2025)],
+      ),
+    );
+    await expect(
+      enabledService(prisma).createContractSettlement(
+        businessId,
+        contractId,
+        dto,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'SETTLEMENT_PRIOR_YEAR_PAYROLL' },
+    });
+    expect(prisma.accountingMovement.createMany).not.toHaveBeenCalled();
+  });
+
   it('accepts a posted final payroll that covers the same worked days', async () => {
     const prisma = settlementPrisma();
     // Retirement on the period's last day: no end date at calculation time is equivalent.
-    prisma.payrollRun.findMany.mockResolvedValue([
-      finalRun(null, { posted: true }),
-    ]);
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        args?.where?.period ? [finalRun(null, { posted: true })] : [],
+      ),
+    );
     const service = enabledService(prisma);
 
     await expect(
@@ -5066,11 +5145,14 @@ describe('PayrollService employee termination flow', () => {
       paymentCycle: PayrollPaymentCycle.BIWEEKLY,
     });
     // Q1 computed before the termination (no end date) still covers the full Q1.
+    // Final-payroll lookups filter by period; the accounting reconciliation does not.
     prisma.payrollRun.findMany.mockImplementation((args: any) =>
       Promise.resolve(
-        args.where.period.installmentNumber === 1
-          ? [finalRun(null, { posted: true })]
-          : [finalRun('2026-10-20')],
+        !args.where.period
+          ? []
+          : args.where.period.installmentNumber === 1
+            ? [finalRun(null, { posted: true })]
+            : [finalRun('2026-10-20')],
       ),
     );
     const service = enabledService(prisma);
@@ -5081,7 +5163,11 @@ describe('PayrollService employee termination flow', () => {
         endDate: '2026-10-20',
       }),
     ).resolves.toBeDefined();
-    expect(prisma.payrollRun.findMany).toHaveBeenCalledTimes(2);
+    expect(
+      prisma.payrollRun.findMany.mock.calls.filter(
+        ([args]: any[]) => args.where.period,
+      ),
+    ).toHaveLength(2);
 
     prisma.payrollRun.findMany.mockImplementation((args: any) =>
       Promise.resolve(

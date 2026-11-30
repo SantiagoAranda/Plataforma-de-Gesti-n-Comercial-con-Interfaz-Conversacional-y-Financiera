@@ -81,6 +81,7 @@ type SolidarityPreviousInstallment = {
 };
 
 type PreviewPayrollOptions = {
+  useExistingPeriodId?: boolean;
   /** Only monthly overview may supply Q1 preview history instead of persisted Q1. */
   usePreviewQ1History?: boolean;
 };
@@ -215,7 +216,9 @@ export class PayrollService {
       );
     }
 
-    return parsePayrollAccountingMappingTemplate(fs.readFileSync(filePath, 'utf8'));
+    return parsePayrollAccountingMappingTemplate(
+      fs.readFileSync(filePath, 'utf8'),
+    );
   }
 
   private async assertPayrollPucAccountExists(
@@ -776,7 +779,10 @@ export class PayrollService {
         employeeId: id,
         type: PayrollSettlementType.REAL_TERMINATION,
         status: {
-          in: [PayrollSettlementStatus.CALCULATED, PayrollSettlementStatus.POSTED],
+          in: [
+            PayrollSettlementStatus.CALCULATED,
+            PayrollSettlementStatus.POSTED,
+          ],
         },
       },
       select: { contract: { select: { startDate: true } } },
@@ -923,7 +929,9 @@ export class PayrollService {
           code: 'EMPLOYEE_HAS_HISTORY',
           message: `No se puede eliminar: el empleado tiene ${blocking
             .map((check) => `${check.label.toLowerCase()} (${check.count})`)
-            .join(', ')}. Usá «Finalizar contrato laboral» para conservar el historial.`,
+            .join(
+              ', ',
+            )}. Usá «Finalizar contrato laboral» para conservar el historial.`,
           checks,
         });
       }
@@ -1436,7 +1444,11 @@ export class PayrollService {
     return adjustmentType;
   }
 
-  private periodAccountingDate(year: number, month: number, referenceDate?: Date) {
+  private periodAccountingDate(
+    year: number,
+    month: number,
+    referenceDate?: Date,
+  ) {
     const periodEnd = new Date(Date.UTC(year, month, 0, 12, 0, 0));
     if (referenceDate && referenceDate < periodEnd) {
       return referenceDate;
@@ -2612,7 +2624,7 @@ export class PayrollService {
           'BIWEEKLY monthly overview is missing its applicable Q1 preview result.',
         );
       } else {
-      const q1 = await input.tx.payrollRun.findFirst({
+        const q1 = await input.tx.payrollRun.findFirst({
         where: {
           businessId: input.businessId,
           employeeId: input.employeeId,
@@ -2635,7 +2647,7 @@ export class PayrollService {
         ibcAmount: this.decimal(q1.ibcAmount),
         solidarityFund: this.decimal(q1.solidarityFund),
         source: 'PERSISTED_Q1',
-      };
+        };
       }
     }
     const monthlyIbc = previous.ibcAmount.add(contributionBase);
@@ -3608,8 +3620,23 @@ export class PayrollService {
         'MONTHLY exige installmentNumber null y BIWEEKLY exige installmentNumber 1 o 2.',
       );
     }
+    // Dated events belong to the original period. An unsaved month still uses a virtual period.
+    const existing = options.useExistingPeriodId
+      ? await this.prisma.payrollPeriod.findFirst({
+          where: {
+            businessId,
+            year: dto.year,
+            month: dto.month,
+            paymentCycle: dto.paymentCycle,
+            installmentNumber,
+          },
+          select: { id: true },
+        })
+      : null;
     const period: any = {
-      id: `preview:${dto.year}:${dto.month}:${dto.paymentCycle}:${installmentNumber}`,
+      id:
+        existing?.id ??
+        `preview:${dto.year}:${dto.month}:${dto.paymentCycle}:${installmentNumber}`,
       businessId,
       year: dto.year,
       month: dto.month,
@@ -3626,7 +3653,7 @@ export class PayrollService {
           some: {
             isActive: true,
             paymentCycle: dto.paymentCycle,
-            startDate: { lte: bounds.to },
+            startDate: { lt: bounds.to },
             OR: [{ endDate: null }, { endDate: { gte: bounds.from } }],
           },
         },
@@ -3674,16 +3701,26 @@ export class PayrollService {
     dto: MonthlyPayrollOverviewDto,
   ) {
     const [monthly, firstHalf] = await Promise.all([
-      this.previewPayroll(businessId, {
-        ...dto,
-        paymentCycle: PayrollPaymentCycle.MONTHLY,
-        installmentNumber: null,
-      }),
-      this.previewPayroll(businessId, {
-        ...dto,
-        paymentCycle: PayrollPaymentCycle.BIWEEKLY,
-        installmentNumber: 1,
-      }),
+      this.previewPayroll(
+        businessId,
+        {
+          ...dto,
+          paymentCycle: PayrollPaymentCycle.MONTHLY,
+          installmentNumber: null,
+        },
+        undefined,
+        { useExistingPeriodId: true },
+      ),
+      this.previewPayroll(
+        businessId,
+        {
+          ...dto,
+          paymentCycle: PayrollPaymentCycle.BIWEEKLY,
+          installmentNumber: 1,
+        },
+        undefined,
+        { useExistingPeriodId: true },
+      ),
     ]);
     const q1History = new Map<string, SolidarityPreviousInstallment>(
       firstHalf.runs.map((run: any) => [
@@ -3703,14 +3740,20 @@ export class PayrollService {
         installmentNumber: 2,
       },
       q1History,
-      { usePreviewQ1History: true },
+      { usePreviewQ1History: true, useExistingPeriodId: true },
     );
-    const secondByEmployee = new Map(
-      secondHalf.runs.map((run: any) => [run.employeeId, run]),
+    const key = (run: { employeeId: string; contractId: string }) =>
+      `${run.employeeId}:${run.contractId}`;
+    const firstByContract = new Map(
+      firstHalf.runs.map((run) => [key(run), run]),
     );
-    const firstByEmployee = new Map(
-      firstHalf.runs.map((run: any) => [run.employeeId, run]),
+    const secondByContract = new Map(
+      secondHalf.runs.map((run) => [key(run), run]),
     );
+    const keys = new Set([
+      ...firstByContract.keys(),
+      ...secondByContract.keys(),
+    ]);
     const monetaryFields = [
       'salaryEarned',
       'grossIncome',
@@ -3737,25 +3780,41 @@ export class PayrollService {
       'netPay',
       'realEmployerCost',
     ];
-    const biweeklyRuns = secondHalf.runs.map((second: any) => {
-      const first: any = firstByEmployee.get(second.employeeId);
-      if (first && second.contractId !== first.contractId) {
-        throw new BadRequestException(
-          `Inconsistent BIWEEKLY preview for employee ${second.employeeId}.`,
-        );
-      }
+    const biweeklyRuns = [...keys].map((contractKey) => {
+      const first = firstByContract.get(contractKey);
+      const second = secondByContract.get(contractKey);
       const consolidated: any = {
         ...(first ?? second),
-        id: `preview:${second.employeeId}:monthly-overview`,
+        id: `preview:${contractKey}:monthly-overview`,
         preview: true,
         contractPaymentCycle: PayrollPaymentCycle.BIWEEKLY,
         q1Applicable: Boolean(first),
         installments: [
           { installmentNumber: 1, netPay: first?.netPay ?? '0' },
-          { installmentNumber: 2, netPay: second.netPay },
+          { installmentNumber: 2, netPay: second?.netPay ?? '0' },
+        ],
+        estimatedSegments: [
+          ...(first
+            ? [
+                {
+                  slot: 'Q1',
+                  netPay: first.netPay,
+                  realEmployerCost: first.realEmployerCost,
+                },
+              ]
+            : []),
+          ...(second
+            ? [
+                {
+                  slot: 'Q2',
+                  netPay: second.netPay,
+                  realEmployerCost: second.realEmployerCost,
+                },
+              ]
+            : []),
         ],
       };
-      if (first) {
+      if (first && second) {
         for (const field of monetaryFields) {
           consolidated[field] = this.money(
             this.decimal(first[field]).add(this.decimal(second[field])),
@@ -6507,6 +6566,17 @@ export class PayrollService {
         contract,
         lines: calculated.lines,
         preview: true,
+        confirmationBlocker: await this.settlementConfirmationBlocker(
+          businessId,
+          {
+            contractId: contract.id,
+            employeeId: contract.employeeId,
+            endDate: calculated.endDate,
+            contract,
+            lines: calculated.lines,
+          },
+          tx,
+        ),
       });
     });
   }
@@ -6549,9 +6619,7 @@ export class PayrollService {
     const endKey = this.startOfUtcDay(endDate).getTime();
     // Installments the employee actually worked in the final month.
     const installments =
-      contract.paymentCycle === PayrollPaymentCycle.BIWEEKLY
-        ? [1, 2]
-        : [1];
+      contract.paymentCycle === PayrollPaymentCycle.BIWEEKLY ? [1, 2] : [1];
     for (const installmentNumber of installments) {
       const ref = {
         year,
@@ -6720,17 +6788,22 @@ export class PayrollService {
         tx,
       );
 
-      await this.recreateSettlementAccountingMovements(
-        businessId,
-        persisted,
-        tx,
-      );
+      const accountingReconciliation =
+        await this.recreateSettlementAccountingMovements(
+          businessId,
+          persisted,
+          tx,
+        );
 
       const posted = await tx.payrollContractSettlement.update({
         where: { id: settlement.id },
         data: {
           status: PayrollSettlementStatus.POSTED,
           postedAt: new Date(),
+          usedParameters: {
+            ...(persisted.usedParameters as Prisma.JsonObject),
+            accountingReconciliation,
+          },
           terminationReason: dto.terminationReason,
           terminationNote,
         },
@@ -6776,17 +6849,277 @@ export class PayrollService {
     return this.withSettlementComputedFields(settlement);
   }
 
+  /**
+   * Splits each settlement line into the liability this contract already has on
+   * the books for the settlement year (posted movements only) and the adjustment
+   * still to recognize. Throws a {code, message} conflict whenever that cannot be
+   * determined unambiguously, so the entry never duplicates nor guesses provisions.
+   */
+  private async settlementAccountingReconciliation(
+    businessId: string,
+    settlement: {
+      contractId: string;
+      employeeId: string;
+      endDate: Date;
+      contract: { startDate: Date };
+      lines: { code: string; name: string; amount: unknown }[];
+    },
+    tx: PayrollTx,
+  ) {
+    const blocked = (code: string, message: string) =>
+      new ConflictException({ code, message });
+    const ambiguous = () =>
+      blocked(
+        'SETTLEMENT_PROVISIONS_AMBIGUOUS',
+        'No se pueden identificar con certeza las provisiones registradas de este contrato. Requiere revisión contable antes de confirmar.',
+      );
+    const end = this.startOfUtcDay(settlement.endDate);
+    const year = end.getUTCFullYear();
+    const contractStart = this.startOfUtcDay(settlement.contract.startDate);
+
+    // Replaced contracts carry no link to this one and the settlement formulas
+    // only cover this contract: their benefits would be silently left out.
+    const replaced = await tx.employeeContract.findMany({
+      where: {
+        businessId,
+        employeeId: settlement.employeeId,
+        id: { not: settlement.contractId },
+        startDate: { lt: contractStart },
+        settlements: {
+          none: {
+            type: PayrollSettlementType.REAL_TERMINATION,
+            status: {
+              in: [
+                PayrollSettlementStatus.CALCULATED,
+                PayrollSettlementStatus.POSTED,
+              ],
+            },
+          },
+        },
+      },
+      select: { endDate: true, _count: { select: { payrollRuns: true } } },
+    });
+    if (
+      replaced.some(
+        (contract) =>
+          contract._count.payrollRuns > 0 ||
+          (contract.endDate ?? contractStart).getTime() >= Date.UTC(year, 0, 1),
+      )
+    ) {
+      throw blocked(
+        'SETTLEMENT_REPLACED_CONTRACT',
+        'Este empleado tiene un contrato anterior reemplazado sin liquidar y la liquidación definitiva no incluiría sus prestaciones. Requiere revisión antes de confirmar.',
+      );
+    }
+
+    const runs = await tx.payrollRun.findMany({
+      where: { businessId, contractId: settlement.contractId },
+      select: {
+        id: true,
+        period: {
+          select: {
+            year: true,
+            month: true,
+            paymentCycle: true,
+            installmentNumber: true,
+          },
+        },
+      },
+    });
+    for (const run of runs) {
+      if (run.period.year < year) {
+        throw blocked(
+          'SETTLEMENT_PRIOR_YEAR_PAYROLL',
+          `La liquidación definitiva cubre solo ${year} y este contrato tiene nóminas de años anteriores. Requiere revisión antes de confirmar.`,
+        );
+      }
+      if (this.periodBounds(run.period).from.getTime() > end.getTime()) {
+        throw blocked(
+          'SETTLEMENT_PAYROLL_AFTER_END',
+          'Hay nóminas de este empleado calculadas después de la fecha de finalización. Corregilas antes de confirmar.',
+        );
+      }
+    }
+
+    const recognized = new Map<string, Prisma.Decimal>();
+    const add = (code: string, amount: Prisma.Decimal) =>
+      recognized.set(
+        code,
+        (recognized.get(code) ?? this.decimal(0)).add(amount),
+      );
+    const primaCode = (semester: number) =>
+      semester <= 1
+        ? 'SERVICE_BONUS_SEMESTER_ONE'
+        : 'SERVICE_BONUS_SEMESTER_TWO';
+
+    const runMovements = runs.length
+      ? await tx.accountingMovement.findMany({
+          where: {
+            businessId,
+            originId: { in: runs.map((run) => run.id) },
+            originType: {
+              in: [
+                AccountingMovementOriginType.PAYROLL_RUN,
+                'PAYROLL_COMPLEMENTARY_RUN' as AccountingMovementOriginType,
+              ],
+            },
+          },
+          select: {
+            originId: true,
+            accountingRole: true,
+            metadata: true,
+            amount: true,
+          },
+        })
+      : [];
+    for (const run of runs) {
+      const own = runMovements.filter((item) => item.originId === run.id);
+      if (!own.length) {
+        // Unposted runs are still replaceable drafts: their provisions are not on
+        // the books yet and would be posted again after the settlement.
+        const label = `${String(run.period.month).padStart(2, '0')}/${run.period.year}${run.period.paymentCycle === PayrollPaymentCycle.BIWEEKLY ? ` (quincena ${run.period.installmentNumber})` : ''}`;
+        throw blocked(
+          'SETTLEMENT_PAYROLL_NOT_POSTED',
+          `Liquidá (contabilizá) la nómina de ${label} antes de confirmar la desvinculación: la liquidación descuenta las provisiones ya registradas.`,
+        );
+      }
+      const provisionLine: Record<string, string> = {
+        SEVERANCE_CREDIT: 'SEVERANCE',
+        SEVERANCE_INTEREST_CREDIT: 'SEVERANCE_INTEREST',
+        VACATION_CREDIT: 'VACATION',
+        SERVICE_BONUS_CREDIT: primaCode(run.period.month <= 6 ? 1 : 2),
+      };
+      for (const movement of own) {
+        const role =
+          movement.accountingRole ??
+          ((movement.metadata as Prisma.JsonObject | null)?.accountingRole as
+            | string
+            | undefined);
+        if (!role) throw ambiguous();
+        if (provisionLine[role]) {
+          add(provisionLine[role], this.decimal(movement.amount));
+        }
+      }
+    }
+
+    // Paid prima reduces the liability; prima regularizations increased it.
+    const benefitPayments = await tx.payrollBenefitPayment.findMany({
+      where: {
+        businessId,
+        contractId: settlement.contractId,
+        status: PayrollPaymentStatus.PAID,
+        OR: [{ year }, { year: null }],
+      },
+      select: { id: true, type: true, semester: true },
+    });
+    if (
+      benefitPayments.some(
+        (payment) =>
+          payment.type !== 'PRIMA' ||
+          (payment.semester !== 1 && payment.semester !== 2),
+      )
+    ) {
+      throw ambiguous();
+    }
+    const legacyPrefix = `INITIAL_BENEFIT_REGULARIZATION:${settlement.employeeId}:`;
+    const benefitMovements = await tx.accountingMovement.findMany({
+      where: {
+        businessId,
+        OR: [
+          {
+            originType: AccountingMovementOriginType.PAYROLL_BENEFIT_PAYMENT,
+            originId: { in: benefitPayments.map((payment) => payment.id) },
+            nature: MovementNature.DEBIT,
+          },
+          {
+            originType:
+              'PAYROLL_INITIAL_BALANCE' as AccountingMovementOriginType,
+            originId: {
+              in: [1, 2].flatMap((semester) => [
+                this.initialBenefitRegularizationOriginId(
+                  settlement.contractId,
+                  'PRIMA',
+                  year,
+                  semester,
+                ),
+                this.roundingBenefitRegularizationOriginId(
+                  settlement.contractId,
+                  'PRIMA',
+                  year,
+                  semester,
+                ),
+                `${legacyPrefix}PRIMA:${year}:${semester}`,
+              ]),
+            },
+            nature: MovementNature.CREDIT,
+          },
+        ],
+      },
+      select: { originId: true, amount: true },
+    });
+    for (const movement of benefitMovements) {
+      const originId = movement.originId ?? '';
+      const payment = benefitPayments.find((item) => item.id === originId);
+      if (payment) {
+        add(primaCode(payment.semester!), this.decimal(movement.amount).neg());
+        continue;
+      }
+      // Employee-level legacy key: cannot be attributed to a single contract.
+      if (originId.startsWith(legacyPrefix)) throw ambiguous();
+      add(primaCode(Number(originId.slice(-1))), this.decimal(movement.amount));
+    }
+
+    return settlement.lines.map((line) => {
+      const obligation = this.money(this.decimal(line.amount));
+      const alreadyRecognized = this.money(
+        recognized.get(line.code) ?? this.decimal(0),
+      );
+      return {
+        code: line.code,
+        name: line.name,
+        obligation,
+        alreadyRecognized,
+        // Negative = excess provision (e.g. monthly 12% severance interest on a
+        // partial year), reversed against the same accounts; approved 2026-11-30.
+        adjustment: obligation.sub(alreadyRecognized),
+      };
+    });
+  }
+
+  /** Simulation only: the blocker the definitive confirmation would raise, if any. */
+  private async settlementConfirmationBlocker(
+    ...args: Parameters<PayrollService['settlementAccountingReconciliation']>
+  ) {
+    try {
+      await this.settlementAccountingReconciliation(...args);
+      return null;
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        return error.getResponse() as { code: string; message: string };
+      }
+      throw error;
+    }
+  }
+
   private async recreateSettlementAccountingMovements(
     businessId: string,
     settlement: {
       id: string;
-      endDate?: Date;
+      contractId: string;
+      employeeId: string;
+      endDate: Date;
       usedParameters?: unknown;
+      contract: { startDate: Date };
       employee: { firstName: string; lastName: string };
       lines: { code: string; name: string; amount: Prisma.Decimal }[];
     },
     tx: PayrollTx,
   ) {
+    const reconciliation = await this.settlementAccountingReconciliation(
+      businessId,
+      settlement,
+      tx,
+    );
     await tx.accountingMovement.deleteMany({
       where: {
         businessId,
@@ -6819,8 +7152,10 @@ export class PayrollService {
     if (!settlementAccountingDate) {
       throw new BadRequestException('Settlement accounting date is invalid');
     }
-    for (const line of settlement.lines) {
-      if (this.decimal(line.amount).equals(0)) continue;
+    for (const line of reconciliation) {
+      // Only the difference against what posted movements already recognized.
+      if (line.adjustment.equals(0)) continue;
+      const reversal = line.adjustment.lessThan(0);
       const lineMappings = mappings.filter(
         (mapping) => mapping.conceptCode === line.code,
       );
@@ -6841,15 +7176,21 @@ export class PayrollService {
           businessId,
           pucCuentaCode: accountCode.length === 4 ? accountCode : undefined,
           pucSubcuentaId: accountCode.length === 6 ? accountCode : undefined,
-          amount: this.money(line.amount),
+          amount: line.adjustment.abs(),
           nature:
-            mapping.side === PayrollAccountingSide.DEBIT
+            (mapping.side === PayrollAccountingSide.DEBIT) !== reversal
               ? MovementNature.DEBIT
               : MovementNature.CREDIT,
           date: settlementAccountingDate,
-          detail: `Liquidacion contrato ${employeeName} - ${line.name}`,
+          detail: `Liquidacion contrato ${employeeName} - ${line.name}${reversal ? ' (reverso provision en exceso)' : ''}`,
           originType: AccountingMovementOriginType.PAYROLL_SETTLEMENT,
           originId: settlement.id,
+          accountingRole: `${line.code}_${mapping.side}`,
+          metadata: {
+            obligation: line.obligation.toFixed(0),
+            alreadyRecognized: line.alreadyRecognized.toFixed(0),
+            adjustment: line.adjustment.toFixed(0),
+          },
         });
       }
       if (!createdMovementForLine) {
@@ -6875,6 +7216,13 @@ export class PayrollService {
     if (movements.length) {
       await tx.accountingMovement.createMany({ data: movements });
     }
+    // Kept on the settlement so the report explains the entry even when it is zero.
+    return reconciliation.map((line) => ({
+      code: line.code,
+      obligation: line.obligation.toFixed(0),
+      alreadyRecognized: line.alreadyRecognized.toFixed(0),
+      adjustment: line.adjustment.toFixed(0),
+    }));
   }
 
   async postContractSettlement(businessId: string, id: string) {
@@ -6899,17 +7247,22 @@ export class PayrollService {
         throw new ConflictException('Settlement already posted');
       }
 
-      await this.recreateSettlementAccountingMovements(
-        businessId,
-        settlement,
-        tx,
-      );
+      const accountingReconciliation =
+        await this.recreateSettlementAccountingMovements(
+          businessId,
+          settlement,
+          tx,
+        );
 
       const posted = await tx.payrollContractSettlement.update({
         where: { id },
         data: {
           status: PayrollSettlementStatus.POSTED,
           postedAt: new Date(),
+          usedParameters: {
+            ...(settlement.usedParameters as Prisma.JsonObject),
+            accountingReconciliation,
+          },
         },
         include: { employee: true, contract: true, lines: true },
       });

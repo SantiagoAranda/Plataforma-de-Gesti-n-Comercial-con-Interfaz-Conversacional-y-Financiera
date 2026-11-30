@@ -103,3 +103,17 @@ test('SettlementReportSheet shows the Bogotá business day for the registration 
   await waitFor(() => assert.ok(screen.getByText('Registrada el')));
   assert.equal(screen.getByText('Registrada el').nextElementSibling.textContent, '24/11/2026');
 });
+
+test('PayrollChatActionBar filters: marks the selected chip, shows counts, reports clicks and hides in create mode', () => {
+  const { fireEvent } = require('@testing-library/react');
+  const { PayrollChatActionBar } = require('./PayrollChatActionBar.tsx');
+  const picked = [];
+  const base = { searchValue: '', onSearchChange: () => {}, onCreateEmployee: () => {}, filter: 'ALL', filterCounts: { ALL: 4, ACTIVE: 1, PENDING: 1, SETTLED: 2 }, onFilterChange: (f) => picked.push(f) };
+  const { rerender } = render(h(PayrollChatActionBar, base));
+  const group = screen.getByRole('group', { name: 'Filtrar empleados' });
+  assert.equal(group.querySelector('[aria-pressed="true"]').textContent, 'Todos4');
+  fireEvent.click(screen.getByRole('button', { name: 'Liquidados2' }));
+  assert.deepEqual(picked, ['SETTLED']);
+  rerender(h(PayrollChatActionBar, { ...base, isOpen: true, onClose: () => {} }));
+  assert.equal(screen.queryByRole('group', { name: 'Filtrar empleados' }), null);
+});

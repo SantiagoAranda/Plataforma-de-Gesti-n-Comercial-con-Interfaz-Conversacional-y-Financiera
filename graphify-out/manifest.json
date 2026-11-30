@@ -906,15 +906,15 @@
     "semantic_hash": ""
   },
   "backend/src/payroll/payroll.service.spec.ts": {
-    "mtime": 1795616660.513277,
-    "seen": 1795618568.6969626,
-    "ast_hash": "d2c137a5267198a2b0db9079b95839a4",
+    "mtime": 1796070595.4066923,
+    "seen": 1796072298.161302,
+    "ast_hash": "cea2ac1dd07f82f952ecdfd78886311a",
     "semantic_hash": ""
   },
   "backend/src/payroll/payroll.service.ts": {
-    "mtime": 1795616660.5047805,
-    "seen": 1795618568.6969626,
-    "ast_hash": "60ea610779ee45f6a1a8edc8a076edb9",
+    "mtime": 1796072221.362236,
+    "seen": 1796072298.161302,
+    "ast_hash": "a1002b4dd8fab84f1f77caa372187660",
     "semantic_hash": ""
   },
   "backend/src/prisma/prisma.module.ts": {
@@ -1518,9 +1518,9 @@
     "semantic_hash": "bdf57a10a0d8e15a448bf8d91da87015"
   },
   "frontend/app/(app)/nomina/page.tsx": {
-    "mtime": 1796047615.9572523,
-    "seen": 1796047984.867973,
-    "ast_hash": "f1a7d18ea75f4717a4f424ae5b9fea9d",
+    "mtime": 1796074001.8807662,
+    "seen": 1796075621.978485,
+    "ast_hash": "f8a645bb0eb7f0b09589726da10c95cf",
     "semantic_hash": ""
   },
   "frontend/app/(app)/perfil/page.tsx": {
@@ -2154,9 +2154,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/payroll/PayrollChatActionBar.tsx": {
-    "mtime": 1795566363.8681924,
-    "seen": 1795569054.6980596,
-    "ast_hash": "066329efaa0b959407e3146860e8a1d3",
+    "mtime": 1796050852.1730554,
+    "seen": 1796059199.9334,
+    "ast_hash": "30d9304d959c5bf969f7fee719ad0cc5",
     "semantic_hash": ""
   },
   "frontend/src/components/reservations/AppointmentLookupModal.tsx": {
@@ -2616,9 +2616,9 @@
     "semantic_hash": "bcce0bf76c1557f200dca358a50e1a69"
   },
   "frontend/src/lib/payroll/api.ts": {
-    "mtime": 1795657738.6867702,
-    "seen": 1796047984.936348,
-    "ast_hash": "5a41cc9ab53b4c54ebbc690dd7687d9b",
+    "mtime": 1796070626.4325252,
+    "seen": 1796072298.2787762,
+    "ast_hash": "fdb443eaeb8fc58aa54d787695c51944",
     "semantic_hash": ""
   },
   "frontend/src/lib/push/api.ts": {
@@ -4164,9 +4164,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/payroll/payrollTermination.test.cjs": {
-    "mtime": 1795656982.0549078,
-    "seen": 1796047984.9038212,
-    "ast_hash": "b210dde52d1e422bcba07926ff591ac6",
+    "mtime": 1796051355.4559693,
+    "seen": 1796059199.9343998,
+    "ast_hash": "f4e432b7dde81934fd4551dba3831368",
     "semantic_hash": ""
   },
   "frontend/AGENTS.md": {
@@ -4185,6 +4185,36 @@
     "mtime": 1796046993.6364205,
     "seen": 1796047984.9188342,
     "ast_hash": "64fafcb3cffc47c278ff085f98af22e4",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/payroll/monthlyHistory.test.cjs": {
+    "mtime": 1796060851.857161,
+    "seen": 1796060905.0316894,
+    "ast_hash": "07eb47575471a4106e77b2f600d7caa7",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/payroll/monthlyHistory.ts": {
+    "mtime": 1796060851.8561585,
+    "seen": 1796060905.0316894,
+    "ast_hash": "a9bc2eb56ac9c9f5d0892fae2fb88c76",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/payroll/periodStatus.test.cjs": {
+    "mtime": 1796051313.241661,
+    "seen": 1796059199.9590428,
+    "ast_hash": "ab4421ad475ccc2e17fcf001fabc6253",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/payroll/periodStatus.ts": {
+    "mtime": 1796051294.9860134,
+    "seen": 1796059199.9590428,
+    "ast_hash": "371fa5fae57006cf5df8f18217deaaef",
+    "semantic_hash": ""
+  },
+  "backend/test/payroll-termination-accounting.e2e-spec.ts": {
+    "mtime": 1796070557.1414158,
+    "seen": 1796072298.1882222,
+    "ast_hash": "49fdaca5294da20789b174b3e6d85a24",
     "semantic_hash": ""
   },
   "backend/package-lock.json": {
