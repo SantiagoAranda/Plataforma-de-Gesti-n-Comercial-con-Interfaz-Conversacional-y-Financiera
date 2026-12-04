@@ -22,6 +22,8 @@ type Props = {
   searchPlaceholder?: string;
   emptyText?: string;
   dropdownPosition?: "auto" | "top" | "bottom";
+  /** Scrolls the open dropdown fully into its scroll container (e.g. above a sheet footer). */
+  revealOnOpen?: boolean;
 };
 
 function normalizeSearchValue(value: string) {
@@ -43,12 +45,18 @@ export function CustomSelect({
   searchPlaceholder = "Buscar...",
   emptyText = "No hay opciones disponibles",
   dropdownPosition = "auto",
+  revealOnOpen = false,
 }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [openAbove, setOpenAbove] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isOpen && revealOnOpen) dropdownRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [isOpen, revealOnOpen]);
 
   const selectedOption = options.find((opt) => opt.value === value);
   const filteredOptions = useMemo(() => {
@@ -135,6 +143,7 @@ export function CustomSelect({
 
       {isOpen && (
         <div
+          ref={dropdownRef}
           className={cn(
             "absolute left-0 right-0 z-[100] overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl ring-1 ring-black/5 animate-in fade-in-50 zoom-in-95 duration-150",
             openAbove

@@ -20,13 +20,31 @@ import {
   Wallet,
   ChevronLeft,
   ChevronRight,
+  FileCheck2,
+  History,
+  UserMinus,
 } from "lucide-react";
 
 import AppHeader from "@/src/components/layout/AppHeader";
-import { PayrollChatActionBar } from "@/src/components/payroll/PayrollChatActionBar";
+import { PayrollChatActionBar, type PayrollEmployeeFilter } from "@/src/components/payroll/PayrollChatActionBar";
+import { MODAL_OPEN_ATTRIBUTE, SheetShell } from "@/src/components/payroll/SheetShell";
+import {
+  MoneyLine,
+  SettlementReportDetail,
+  SettlementReportSheet,
+  TERMINATION_REASON_LABELS,
+  formatSettlementDate,
+} from "@/src/components/payroll/SettlementReport";
+import CardActionsMenu, { cardMenuActionClass } from "@/src/components/sales/CardActionsMenu";
+import { useFeatureFlags } from "@/src/hooks/useFeatureFlags";
+import { getBusinessDayKey } from "@/src/lib/businessDate";
 import { WhatsappComposer } from "@/src/components/shared/WhatsappComposer";
 import { SearchSelect, type SearchSelectOption } from "@/src/components/shared/SearchSelect";
+import DayPickerCalendar from "@/src/components/shared/DayPickerCalendar";
+import { CustomSelect } from "@/src/components/ui/CustomSelect";
+import { formatLocalDateKey } from "@/src/lib/datetime";
 import { AppApiError } from "@/src/lib/api";
+import { resolveMonthlyHistory } from "@/src/lib/payroll/monthlyHistory";
 import { generateCreationId } from "@/src/lib/itemHelpers";
 import {
   type ArlRiskClass,
@@ -36,15 +54,20 @@ import {
   type MoneyLike,
   type OvertimeType,
   type PayrollPeriod,
+  type PayrollPreparationCandidate,
   type PayrollEvent,
   type PayrollLegalParameter,
   type PayrollPayment,
   type PayrollRun,
   type Settlement,
   type PayrollBenefitPayment,
+  type EmployeeDeletionCheck,
+  type PayrollGenerationResult,
+  type PayrollTerminationReason,
   numberValue,
   payrollApi,
 } from "@/src/lib/payroll/api";
+import { classifyEmployeeForPeriod } from "@/src/lib/payroll/periodStatus";
 import { cn } from "@/src/lib/utils";
 
 const PAYROLL_OVERTIME_ITEMS: Array<{ type: OvertimeType; label: string }> = [
@@ -119,78 +142,35 @@ function payrollPeriodReferenceDate(period: PayrollPeriod) {
 
 type WizardStep = 0 | 1 | 2 | 3;
 
-function SheetShell({
-  open,
-  title,
-  subtitle,
-  accent = "text-[#0fb18f]",
-  onClose,
-  children,
-  footer,
-  maxWidth = "sm:max-w-lg",
-}: {
-  open: boolean;
-  title: string;
-  subtitle: string;
-  accent?: string;
-  onClose: () => void;
-  children: ReactNode;
-  footer: ReactNode;
-  maxWidth?: string;
-}) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-0 sm:p-4">
-      <div className={cn(
-        "relative flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[32px] bg-white shadow-2xl sm:rounded-[32px]",
-        maxWidth,
-      )}>
-        <div className="flex justify-center pt-3">
-          <div className="h-1.5 w-12 rounded-full bg-neutral-200" />
-        </div>
-        <div className="flex items-start justify-between gap-3 border-b border-neutral-100 bg-white px-5 pb-4 pt-3">
-          <div>
-            <h2 className="text-lg font-medium text-neutral-900">{title}</h2>
-            <p className={cn("mt-0.5 text-[10px] font-medium uppercase tracking-widest", accent)}>
-              {subtitle}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid h-10 w-10 place-items-center rounded-full bg-neutral-100 text-neutral-500 transition hover:bg-neutral-200"
-            aria-label="Cerrar"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto bg-neutral-50/30 px-5 py-4">
-          {children}
-          <div className="h-20" />
-        </div>
-        <div className="absolute inset-x-0 bottom-0 border-t border-neutral-100 bg-white/95 px-5 py-3 shadow-[0_-12px_28px_rgba(15,23,42,0.08)] backdrop-blur">
-          {footer}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function FieldBlock({
   label,
   children,
+  as: Tag = "label",
 }: {
   label: string;
   children: ReactNode;
+  /** "div" for controls with several buttons, where a <label> would click the first one. */
+  as?: "label" | "div";
 }) {
   return (
-    <label className="block">
+    <Tag className="block">
       <span className="mb-1.5 block px-1 text-[10px] font-medium uppercase tracking-widest text-neutral-400">
         {label}
       </span>
       {children}
-    </label>
+    </Tag>
   );
+}
+
+const CONTRACT_TYPE_OPTIONS = [
+  { value: "INDEFINITE", label: "Indefinido" },
+  { value: "FIXED_TERM", label: "Fijo" },
+  { value: "TASK", label: "Obra o labor" },
+];
+
+// Display only: 0.0696 * 100 prints 6.959999999999999 in floating point.
+function arlRateLabel(rate: MoneyLike | undefined) {
+  return `${Number((Number(rate ?? 0) * 100).toFixed(4))}%`;
 }
 
 function BigInput(props: InputHTMLAttributes<HTMLInputElement>) {
@@ -422,12 +402,43 @@ function findActiveContract(contracts?: Contract[], period?: PayrollPeriod) {
   return contracts?.find((contract) => isContractActiveForPeriod(contract, period)) ?? null;
 }
 
+function monthBounds(year: number, month: number) {
+  const prefix = `${year}-${String(month).padStart(2, "0")}`;
+  return { firstDay: `${prefix}-01`, lastDay: `${prefix}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}` };
+}
+
 function findActiveContractForMonth(contracts: Contract[] | undefined, year: number, month: number) {
-  const firstDay = `${year}-${String(month).padStart(2, "0")}-01`;
-  const lastDay = `${year}-${String(month).padStart(2, "0")}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}`;
+  const { firstDay, lastDay } = monthBounds(year, month);
   return contracts?.find((contract) =>
     contract.isActive !== false && isoDate(contract.startDate) <= lastDay && (!contract.endDate || isoDate(contract.endDate) >= firstDay),
   ) ?? null;
+}
+
+// Display only (never used for calculations): an archived contract still belongs to the
+// months it covered, bounded by its effective end date.
+function findHistoricalContractForMonth(contracts: Contract[] | undefined, year: number, month: number) {
+  const { firstDay, lastDay } = monthBounds(year, month);
+  return contracts?.find((contract) =>
+    contract.isActive === false && Boolean(contract.endDate) && isoDate(contract.startDate) <= lastDay && isoDate(contract.endDate) >= firstDay,
+  ) ?? null;
+}
+
+type EmployeeListFilter = PayrollEmployeeFilter;
+type EmployeeStatusBadge = { label: string; tone: "violet" | "amber" };
+
+function EmployeeStatusChip({ badge }: { badge?: EmployeeStatusBadge }) {
+  if (!badge) return null;
+  // Own line aligned with the name (avatar 48px + gap 12px) so it never squeezes the header.
+  return (
+    <div className="-mt-1 mb-3 pl-[60px]">
+      <span className={cn(
+        "inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium",
+        badge.tone === "violet" ? "bg-violet-50 text-violet-700" : "bg-amber-50 text-amber-700",
+      )}>
+        {badge.label}
+      </span>
+    </div>
+  );
 }
 
 function isPeriodEditable(period?: PayrollPeriod) {
@@ -452,8 +463,12 @@ function settlementDefaultEndDate(contract?: Contract | null, period?: PayrollPe
 function isContractCompatibleWithPayrollPeriod(contract?: Contract | null, period?: PayrollPeriod | null) {
   if (!contract || !period || !isContractActiveForPeriod(contract, period)) return false;
   if (period.paymentCycle === "MONTHLY") return contract.paymentCycle === "MONTHLY";
-  return contract.paymentCycle === "BIWEEKLY" &&
-    (period.installmentNumber === 1 || period.installmentNumber === 2);
+  if (contract.paymentCycle !== "BIWEEKLY" || ![1, 2].includes(period.installmentNumber ?? 0)) return false;
+  const start = dateOnlyUtc(contract.startDate);
+  const end = dateOnlyUtc(contract.endDate);
+  return period.installmentNumber === 1
+    ? start === null || start <= Date.UTC(period.year, period.month - 1, 15)
+    : end === null || end >= Date.UTC(period.year, period.month - 1, 16);
 }
 
 function isPrimaryMonthlyPeriod(period?: PayrollPeriod | null) {
@@ -507,6 +522,7 @@ function SummaryCard({
   year,
   month,
   hasApplicableEmployees,
+  statusLabel,
 }: {
   period?: PayrollPeriod;
   totalCost: number;
@@ -514,6 +530,7 @@ function SummaryCard({
   year: number;
   month: number;
   hasApplicableEmployees: boolean;
+  statusLabel?: string;
 }) {
   const [isMinimized, setIsMinimized] = useState(false);
   const diff = totalCost - totalNet;
@@ -525,6 +542,7 @@ function SummaryCard({
   else if (period?.status === "CALCULATED") statusText = "Pendiente pago";
   else if (period?.status === "OPEN") statusText = "Abierto";
   else if (period?.status === "CLOSED") statusText = "Cerrado";
+  statusText = statusLabel ?? statusText;
 
   return (
     <section
@@ -584,7 +602,7 @@ function SummaryCard({
             </div>
           </div>
 
-          {!period && !hasApplicableEmployees && <p className="mb-3 text-xs text-white/75">No hay empleados aplicables para {monthNames[month - 1].toLowerCase()} de {year}.</p>}
+          {!period && !hasApplicableEmployees && !statusLabel && <p className="mb-3 text-xs text-white/75">No hay empleados aplicables para {monthNames[month - 1].toLowerCase()} de {year}.</p>}
           <div className="space-y-3 lg:space-y-2.5">
             <div>
               <p className="mb-0.5 text-[10px] lg:text-[9px] font-medium uppercase tracking-wider text-white/78">Costo laboral real</p>
@@ -645,8 +663,8 @@ function PayrollConfirmDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-[28px] border border-white/60 bg-white p-5 shadow-2xl sm:rounded-[28px]">
+    <div {...MODAL_OPEN_ATTRIBUTE} className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
+      <div className="w-full max-w-md rounded-t-[28px] border border-white/60 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-medium text-slate-900">{title}</h2>
@@ -684,33 +702,6 @@ function PayrollConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-function MoneyLine({
-  label,
-  value,
-  color = "text-slate-700",
-  valueColor = "text-slate-900",
-  indent = false,
-  medium = false,
-  sign,
-}: {
-  label: string;
-  value: MoneyLike;
-  color?: string;
-  valueColor?: string;
-  indent?: boolean;
-  medium?: boolean;
-  sign?: "+" | "-";
-}) {
-  return (
-    <div className={cn("flex items-start justify-between gap-3 text-[13px]", indent && "pl-4")}>
-      <span className={cn("min-w-0 flex-1 font-normal leading-5", color)}>{label}</span>
-      <span className={cn("shrink-0 tabular-nums leading-5", valueColor, medium ? "font-medium" : "font-normal")}>
-        {sign ? `${sign} ${money(value)}` : money(value)}
-      </span>
     </div>
   );
 }
@@ -1179,7 +1170,7 @@ function PayrollEmployeeSheetShell<T extends string>({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4 lg:left-[408px]">
+    <div {...MODAL_OPEN_ATTRIBUTE} className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4 lg:left-[408px]">
       {/* OVERLAY BACKDROP */}
       <div
         className="fixed inset-0 -z-10 bg-black/40 transition-opacity duration-300"
@@ -1518,7 +1509,7 @@ function PayrollQuickEmployeeSheet({
       isRemote: false,
       paymentCycle: "MONTHLY",
     });
-  }, [initialEmployee, open, mode, selectedPeriod, todayIso]);
+  }, [initialEmployee, open, mode, todayIso]);
 
   if (!open || !mode) return null;
 
@@ -1622,39 +1613,20 @@ function PayrollQuickEmployeeSheet({
       setActiveTab("contrato");
       return setError(contractValidation);
     }
-    if (activeContract) {
-      setActiveTab("contrato");
-      return setError("Este empleado ya tiene un contrato activo. Para crear uno nuevo, primero debes inactivar el contrato actual.");
-    }
-
     if (mutationRef.current) return;
     mutationRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
-      await payrollApi.createContract(selectedEmployee.id, buildContractPayload());
-      toast.success("Contrato creado.");
+      const { payrollGeneration } = await payrollApi.createContract(selectedEmployee.id, buildContractPayload());
+      // The contract is already saved: never re-submit it, report generation separately.
+      reportPayrollGeneration(payrollGeneration, "Contrato creado.");
       onChanged();
       onClose();
     } catch (err) {
       setError(err instanceof AppApiError ? err.message : "No se pudo crear el contrato.");
     } finally {
       mutationRef.current = false;
-      setSubmitting(false);
-    }
-  };
-
-  const inactivateCurrentContract = async () => {
-    if (!activeContract) return toast("Función pendiente de implementación.");
-    setSubmitting(true);
-    setError(null);
-    try {
-      await payrollApi.deleteContract(activeContract.id);
-      toast.success("Contrato inactivado");
-      onChanged();
-    } catch (err) {
-      setError(err instanceof AppApiError ? err.message : "No se pudo inactivar el contrato.");
-    } finally {
       setSubmitting(false);
     }
   };
@@ -1789,19 +1761,7 @@ function PayrollQuickEmployeeSheet({
                 </>
               )}
             />
-            {activeContract && (
-              <div className="space-y-2 rounded-[20px] border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
-                <p>Este empleado ya tiene un contrato activo. Para crear uno nuevo, primero debes inactivar el contrato actual.</p>
-                <button
-                  type="button"
-                  onClick={inactivateCurrentContract}
-                  disabled={submitting}
-                  className="h-10 w-full rounded-xl bg-white text-xs font-medium text-amber-800 shadow-sm disabled:opacity-60"
-                >
-                  Inactivar contrato actual
-                </button>
-              </div>
-            )}
+            {activeContract && <ContractVersionNotice />}
             <ContractFormSection value={contractDraft} arlRisks={arlRisks} onChange={setContractDraft} />
           </>
         )}
@@ -1825,7 +1785,6 @@ function PayrollQuickEmployeeSheet({
           error={error}
           primaryLabel="Crear contrato"
           submitting={submitting}
-          primaryDisabled={Boolean(activeContract)}
           onCancel={closeWithDirtyCheck}
           onPrimary={createContract}
         />
@@ -1900,19 +1859,7 @@ function PayrollQuickEmployeeSheet({
               <p className="mt-1 text-sm font-medium text-slate-900">{selectedEmployee ? employeeName(selectedEmployee) : "Selecciona un empleado"}</p>
             </div>
           )}
-          {activeContract && mode !== "createContractForEmployee" && (
-            <div className="space-y-2 rounded-[20px] border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
-              <p>Este empleado ya tiene un contrato activo. Para crear uno nuevo, primero debes inactivar el contrato actual.</p>
-              <button
-                type="button"
-                onClick={inactivateCurrentContract}
-                disabled={submitting}
-                className="h-10 w-full rounded-xl bg-white text-xs font-medium text-amber-800 shadow-sm disabled:opacity-60"
-              >
-                Inactivar contrato actual
-              </button>
-            </div>
-          )}
+          {activeContract && mode !== "createContractForEmployee" && <ContractVersionNotice />}
           <ContractFormSection value={contractDraft} arlRisks={arlRisks} onChange={setContractDraft} />
         </div>
       )}
@@ -1920,29 +1867,50 @@ function PayrollQuickEmployeeSheet({
   );
 }
 
+function reportPayrollGeneration(generation: PayrollGenerationResult | undefined, saved: string) {
+  if (generation?.error) {
+    toast.error(`${saved} Pero no se pudo generar su nómina: ${generation.error} Se reintentará al abrir el empleado o «Pagar nómina».`);
+  } else {
+    toast.success(saved);
+  }
+  for (const item of generation?.pending ?? []) {
+    toast(`${payrollGenerationLabel(item)}: ${item.reason}`);
+  }
+}
+
+function payrollGenerationLabel(item: { month: number; year: number; installmentNumber: number | null }) {
+  const cycle = item.installmentNumber === 1 ? " · Primera quincena" : item.installmentNumber === 2 ? " · Segunda quincena" : "";
+  return `${monthNames[item.month - 1]} ${item.year}${cycle}`;
+}
+
+const NO_PAYROLL_NEWS_MESSAGE = "No hay una nómina editable para este período.";
+
 function EmployeePayrollEditorSheet({
   open,
   onClose,
   run,
+  employee: employeeProp,
+  contract: contractProp,
   arlRisks,
   selectedPeriod,
   onChanged,
   onCreateContract,
-  onInactivateContract,
-  onInactivateEmployee,
-  onHardDeleteEmployee,
 }: {
   open: boolean;
   onClose: () => void;
-  run: PayrollRun | null;
+  /** Optional: only the «Novedades» tab needs a calculated payroll. */
+  run?: PayrollRun | null;
+  employee?: Employee | null;
+  contract?: Contract | null;
   arlRisks: ArlRiskClass[];
   selectedPeriod?: PayrollPeriod;
   onChanged: () => void;
   onCreateContract?: (employee: Employee) => void;
-  onInactivateContract?: (contract: Contract) => void;
-  onInactivateEmployee?: (employee: Employee) => void;
-  onHardDeleteEmployee?: (employee: Employee) => void;
 }) {
+  const employee = run?.employee ?? employeeProp ?? null;
+  const contract = (run ? run.contract : contractProp) ?? null;
+  // Preview rows are not calculated payroll, and a finished contract takes no more novelties.
+  const calculatedRun = run && !run.preview && contract?.isActive !== false ? run : null;
   const overtimeInputs = usePayrollOvertimeInputs();
   const [activeTab, setActiveTab] = useState<"horas" | "contrato" | "empleado">("horas");
   const [error, setError] = useState<string | null>(null);
@@ -1983,22 +1951,28 @@ function EmployeePayrollEditorSheet({
   const [initialSnapshot, setInitialSnapshot] = useState("");
 
   useEffect(() => {
-    if (!open || !run) return;
+    if (!open || !employee) return;
     setError(null);
     setDocumentNumberError(null);
-    setActiveTab("horas");
+    setActiveTab(calculatedRun ? "horas" : "empleado");
 
     // Initialize Tab 1 (Novedades)
-    setWorkedDays(String(run.usedParameters?.workedDays ?? "30"));
-    setCommissions(String(run.commissions ?? "0"));
-    setNonSalaryBonus(String(run.nonSalaryBonus ?? "0"));
+    // Without a calculated payroll the «Novedades» tab is disabled; keep neutral defaults.
+    const initialWorkedDays = String(run?.workedDays ?? run?.usedParameters?.workedDays ?? "30");
+    const initialCommissions = String(run?.commissions ?? "0");
+    const initialNonSalaryBonus = String(run?.nonSalaryBonus ?? "0");
+    const initialLoans = run ? String(runLoanDeductionValue(run)) : "0";
+    const initialOtherDeductions = run ? String(runOtherDeductionsValue(run)) : "0";
+    setWorkedDays(initialWorkedDays);
+    setCommissions(initialCommissions);
+    setNonSalaryBonus(initialNonSalaryBonus);
 
-    setLoans(String(runLoanDeductionValue(run)));
-    setOtherDeductions(String(runOtherDeductionsValue(run)));
+    setLoans(initialLoans);
+    setOtherDeductions(initialOtherDeductions);
 
-    setSimulatedEndDate(settlementDefaultEndDate(run.contract, selectedPeriod));
+    setSimulatedEndDate(settlementDefaultEndDate(contract, selectedPeriod));
     const defaultOvertime = defaultOvertimeHours();
-    if (run.usedParameters?.overtimeHours && Array.isArray(run.usedParameters.overtimeHours)) {
+    if (run?.usedParameters?.overtimeHours && Array.isArray(run.usedParameters.overtimeHours)) {
       run.usedParameters.overtimeHours.forEach((oh: any) => {
         if (oh.type in defaultOvertime) {
           defaultOvertime[oh.type as OvertimeType] = String(oh.quantity ?? "0");
@@ -2008,61 +1982,61 @@ function EmployeePayrollEditorSheet({
     setOvertimeHours(defaultOvertime);
 
     // Initialize Tab 2 (Contrato)
-    if (run.contract) {
-      setSalaryMonthly(String(run.contract.salaryMonthly ?? ""));
-      setStartDate(run.contract.startDate?.slice(0, 10) ?? todayIso);
-      setEndDate(run.contract.endDate?.slice(0, 10) ?? "");
-      setContractType((run.contract.contractType as "INDEFINITE" | "FIXED_TERM") ?? "INDEFINITE");
-      setArlRiskClassId(run.contract.arlRiskClassId ?? run.contract.arlRiskClass?.id ?? "");
-      setApplyLaw1819(run.contract.applyLaw1819 ?? true);
-      setIsRemote(run.contract.isRemote ?? false);
-      setPaymentCycle((run.contract.paymentCycle as "MONTHLY" | "BIWEEKLY") ?? "MONTHLY");
+    if (contract) {
+      setSalaryMonthly(String(contract.salaryMonthly ?? ""));
+      setStartDate(contract.startDate?.slice(0, 10) ?? todayIso);
+      setEndDate(contract.endDate?.slice(0, 10) ?? "");
+      setContractType((contract.contractType as "INDEFINITE" | "FIXED_TERM") ?? "INDEFINITE");
+      setArlRiskClassId(contract.arlRiskClassId ?? contract.arlRiskClass?.id ?? "");
+      setApplyLaw1819(contract.applyLaw1819 ?? true);
+      setIsRemote(contract.isRemote ?? false);
+      setPaymentCycle((contract.paymentCycle as "MONTHLY" | "BIWEEKLY") ?? "MONTHLY");
     }
 
     // Initialize Tab 3 (Empleado)
-    const currentFirstName = run.employee.firstName?.trim() ?? "";
-    const currentLastName = run.employee.lastName?.trim() ?? "";
+    const currentFirstName = employee.firstName?.trim() ?? "";
+    const currentLastName = employee.lastName?.trim() ?? "";
     let finalFirstName = currentFirstName;
     let finalLastName = currentLastName;
     if (currentFirstName || currentLastName) {
       setFirstName(currentFirstName);
       setLastName(currentLastName);
     } else {
-      const parts = employeeName(run.employee).trim().split(/\s+/).filter(Boolean);
+      const parts = employeeName(employee).trim().split(/\s+/).filter(Boolean);
       finalFirstName = parts[0] ?? "";
       finalLastName = parts.slice(1).join(" ");
       setFirstName(finalFirstName);
       setLastName(finalLastName);
     }
-    setDocumentNumber(run.employee.documentNumber ?? "");
-    setPosition(run.employee.position ?? "");
-    setEmail(run.employee.email ?? "");
-    setPhone(run.employee.phone ?? "");
-    setActive(run.employee.isActive === false ? "INACTIVE" : "ACTIVE");
+    setDocumentNumber(employee.documentNumber ?? "");
+    setPosition(employee.position ?? "");
+    setEmail(employee.email ?? "");
+    setPhone(employee.phone ?? "");
+    setActive(employee.isActive === false ? "INACTIVE" : "ACTIVE");
 
     setInitialSnapshot(JSON.stringify({
-      workedDays: String(run.usedParameters?.workedDays ?? "30"),
-      commissions: String(run.commissions ?? "0"),
-      nonSalaryBonus: String(run.nonSalaryBonus ?? "0"),
-      loans: String(runLoanDeductionValue(run)),
-      otherDeductions: String(runOtherDeductionsValue(run)),
-      salaryMonthly: String(run.contract?.salaryMonthly ?? ""),
-      startDate: run.contract?.startDate?.slice(0, 10) ?? todayIso,
-      endDate: run.contract?.endDate?.slice(0, 10) ?? "",
-      contractType: (run.contract?.contractType as "INDEFINITE" | "FIXED_TERM") ?? "INDEFINITE",
-      arlRiskClassId: run.contract?.arlRiskClassId ?? run.contract?.arlRiskClass?.id ?? "",
-      applyLaw1819: run.contract?.applyLaw1819 ?? true,
-      isRemote: run.contract?.isRemote ?? false,
-      paymentCycle: (run.contract?.paymentCycle as "MONTHLY" | "BIWEEKLY") ?? "MONTHLY",
+      workedDays: initialWorkedDays,
+      commissions: initialCommissions,
+      nonSalaryBonus: initialNonSalaryBonus,
+      loans: initialLoans,
+      otherDeductions: initialOtherDeductions,
+      salaryMonthly: String(contract?.salaryMonthly ?? ""),
+      startDate: contract?.startDate?.slice(0, 10) ?? todayIso,
+      endDate: contract?.endDate?.slice(0, 10) ?? "",
+      contractType: (contract?.contractType as "INDEFINITE" | "FIXED_TERM") ?? "INDEFINITE",
+      arlRiskClassId: contract?.arlRiskClassId ?? contract?.arlRiskClass?.id ?? "",
+      applyLaw1819: contract?.applyLaw1819 ?? true,
+      isRemote: contract?.isRemote ?? false,
+      paymentCycle: (contract?.paymentCycle as "MONTHLY" | "BIWEEKLY") ?? "MONTHLY",
       firstName: finalFirstName,
       lastName: finalLastName,
-      documentNumber: run.employee.documentNumber ?? "",
-      position: run.employee.position ?? "",
-      email: run.employee.email ?? "",
-      phone: run.employee.phone ?? "",
-      active: run.employee.isActive === false ? "INACTIVE" : "ACTIVE"
+      documentNumber: employee.documentNumber ?? "",
+      position: employee.position ?? "",
+      email: employee.email ?? "",
+      phone: employee.phone ?? "",
+      active: employee.isActive === false ? "INACTIVE" : "ACTIVE"
     }));
-  }, [open, run, selectedPeriod, todayIso]);
+  }, [open, run, employee, contract, selectedPeriod, todayIso]);
 
   const changeTab = (tab: "horas" | "contrato" | "empleado") => {
     setActiveTab(tab);
@@ -2090,10 +2064,14 @@ function EmployeePayrollEditorSheet({
       overtimeHours: overtimePayload.length ? overtimePayload : undefined,
     };
   }, [workedDays, commissions, nonSalaryBonus, loans, otherDeductions, overtimeHours]);
+  // Stable Date objects so the calendars keep the month being browsed across re-renders.
+  const startCalendarDate = useMemo(() => (startDate ? dateFromKey(startDate) : null), [startDate]);
+  const endCalendarDate = useMemo(() => (endDate ? dateFromKey(endDate) : null), [endDate]);
 
-  if (!open || !run) return null;
+  if (!open || !employee) return null;
 
-  const editable = isPeriodEditable(selectedPeriod);
+  // No calculated payroll: novelties cannot be edited here (no fictitious runs are created).
+  const editable = Boolean(calculatedRun) && isPeriodEditable(selectedPeriod);
 
   const totalOvertimeHours = overtimeInputs.reduce(
     (sum, item) => sum + numberValue(overtimeHours[item.type]),
@@ -2101,6 +2079,7 @@ function EmployeePayrollEditorSheet({
   );
 
   const saveNews = async () => {
+    if (!calculatedRun) return setError(NO_PAYROLL_NEWS_MESSAGE);
     if (!selectedPeriod) return setError("Selecciona un periodo.");
     if (!editable) return setError("Este perodo ya fue liquidado. No se pueden modificar novedades.");
     const parsedWorkedDays = numberValue(workedDays);
@@ -2113,7 +2092,7 @@ function EmployeePayrollEditorSheet({
     try {
       const payload = buildPayload();
       if (!payload) return setError("Revisa los valores de novedades.");
-      await payrollApi.calculateEmployee(selectedPeriod.id, run.employeeId, payload);
+      await payrollApi.calculateEmployee(selectedPeriod.id, employee.id, payload);
       toast.success("Novedades guardadas");
       onChanged();
       onClose();
@@ -2128,7 +2107,7 @@ function EmployeePayrollEditorSheet({
   };
 
   const saveContract = async () => {
-    if (!run.contractId) return setError("No hay contrato asignado.");
+    if (!contract?.id) return setError("No hay contrato asignado.");
     if (numberValue(salaryMonthly) <= 0) return setError("El salario mensual debe ser mayor a 0.");
     if (!startDate) return setError("La fecha de ingreso es obligatoria.");
     if (!arlRiskClassId) return setError("Selecciona ARL.");
@@ -2143,11 +2122,11 @@ function EmployeePayrollEditorSheet({
         endDate: endDate || undefined,
         isRemote,
         applyLaw1819,
-        paymentCycle: "MONTHLY" as const,
+        paymentCycle,
         arlRiskClassId,
       };
-      await payrollApi.updateContract(run.contractId, payload);
-      toast.success("Contrato actualizado");
+      const { payrollGeneration } = await payrollApi.updateContract(contract.id, payload);
+      reportPayrollGeneration(payrollGeneration, "Contrato actualizado.");
       onChanged();
       onClose();
     } catch (err) {
@@ -2180,7 +2159,7 @@ function EmployeePayrollEditorSheet({
         email: email.trim() || undefined,
         phone: phone.trim() || undefined,
       };
-      await payrollApi.updateEmployee(run.employeeId, payload);
+      await payrollApi.updateEmployee(employee.id, payload);
       toast.success("Empleado actualizado");
       onChanged();
       onClose();
@@ -2207,7 +2186,7 @@ function EmployeePayrollEditorSheet({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4 lg:left-[408px]">
+    <div {...MODAL_OPEN_ATTRIBUTE} className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4 lg:left-[408px]">
       {/* OVERLAY BACKDROP */}
       <div
         className="fixed inset-0 -z-10 bg-black/40 transition-opacity duration-300"
@@ -2220,27 +2199,12 @@ function EmployeePayrollEditorSheet({
           {/* Header */}
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="truncate text-lg font-medium text-slate-900">{employeeName(run.employee)}</h2>
+              <h2 className="truncate text-lg font-medium text-slate-900">{employeeName(employee)}</h2>
               <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
-                {run.employee.documentNumber ?? "Sin doc."} • {employeeRole(run.employee, run.contract)}
+                {employee.documentNumber ?? "Sin doc."} • {employeeRole(employee, contract)}
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (run.contract && run.contract.isActive !== false) {
-                    toast.error("Este empleado tiene un contrato activo. Primero debes inactivar o liquidar el contrato.", { duration: 4000 });
-                    return;
-                  }
-                  onClose();
-                  onInactivateEmployee?.(run.employee);
-                }}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-                aria-label="Inactivar"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -2291,7 +2255,9 @@ function EmployeePayrollEditorSheet({
             <button
               type="button"
               onClick={() => changeTab("horas")}
-              className={cn("flex-1 rounded-lg py-2 text-xs font-medium transition-colors", activeTab === "horas" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700")}
+              disabled={!calculatedRun}
+              title={calculatedRun ? undefined : NO_PAYROLL_NEWS_MESSAGE}
+              className={cn("flex-1 rounded-lg py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-slate-500", activeTab === "horas" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700")}
             >
               Novedades
             </button>
@@ -2314,7 +2280,7 @@ function EmployeePayrollEditorSheet({
 
         {/* Form Body */}
         <div ref={contentRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-neutral-50/30 px-5 py-4 overscroll-contain">
-          {activeTab === "horas" && (
+          {activeTab === "horas" && calculatedRun && (
             <div className="space-y-3">
               {!editable && (
                 <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
@@ -2343,18 +2309,18 @@ function EmployeePayrollEditorSheet({
 
           {activeTab === "contrato" && (
             <div className="space-y-3">
-              {run.contract ? (
+              {contract ? (
                 <div className="rounded-[22px] border border-neutral-100 bg-white p-4 shadow-sm">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Contrato actual</p>
-                      <p className="mt-0.5 text-sm font-semibold text-slate-900">{run.employee.position || "Sin cargo definido"}</p>
+                      <p className="mt-0.5 text-sm font-semibold text-slate-900">{employee.position || "Sin cargo definido"}</p>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        {run.contract.contractType === "INDEFINITE" ? "Término indefinido" : run.contract.contractType === "FIXED_TERM" ? "Término fijo" : "Obra o labor"} · Salario: ${Number(run.contract.salaryMonthly || 0).toLocaleString("es-CO")}
+                        {contract.contractType === "INDEFINITE" ? "Término indefinido" : contract.contractType === "FIXED_TERM" ? "Término fijo" : "Obra o labor"} · Salario: ${Number(contract.salaryMonthly || 0).toLocaleString("es-CO")}
                       </p>
                     </div>
-                    <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-semibold", run.contract.isActive !== false ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>
-                      {run.contract.isActive !== false ? "Activo" : "Inactivo"}
+                    <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-semibold", contract.isActive !== false ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>
+                      {contract.isActive !== false ? "Activo" : "Inactivo"}
                     </span>
                   </div>
                 </div>
@@ -2364,31 +2330,35 @@ function EmployeePayrollEditorSheet({
                 </p>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <FieldBlock label="Tipo de contrato">
-                  <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
-                    <SegmentedOption value="INDEFINITE" current={contractType} onChange={(val) => setContractType(val as any)} disabled={hasPostedHistoryError}>Indefinido</SegmentedOption>
-                    <SegmentedOption value="FIXED_TERM" current={contractType} onChange={(val) => setContractType(val as any)} disabled={hasPostedHistoryError}>Fijo</SegmentedOption>
-                    <SegmentedOption value="TASK" current={contractType} onChange={(val) => setContractType(val as any)} disabled={hasPostedHistoryError}>Obra/Labor</SegmentedOption>
-                  </div>
-                </FieldBlock>
-                <FieldBlock label="Riesgo ARL">
-                  <select
-                    value={arlRiskClassId}
-                    onChange={(event) => setArlRiskClassId(event.target.value)}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FieldBlock label="Tipo de contrato" as="div">
+                  <CustomSelect
+                    id="payroll-contract-type"
+                    value={contractType}
+                    options={CONTRACT_TYPE_OPTIONS}
+                    onChange={(value) => setContractType(value as typeof contractType)}
                     disabled={hasPostedHistoryError}
-                    className="h-12 w-full rounded-2xl border border-transparent bg-slate-100 px-3 text-xs font-medium text-slate-800 outline-none focus:bg-white focus:border-slate-200"
-                  >
-                    {arlRisks.map((item: ArlRiskClass) => (
-                      <option key={item.id} value={item.id}>
-                        Riesgo {item.level} ({Number(item.rate ?? 0) * 100}%)
-                      </option>
-                    ))}
-                  </select>
+                    dropdownPosition="bottom"
+                    revealOnOpen
+                    className="h-12"
+                  />
+                </FieldBlock>
+                <FieldBlock label="Riesgo ARL" as="div">
+                  <CustomSelect
+                    id="payroll-arl-risk"
+                    value={arlRiskClassId}
+                    placeholder="Seleccioná el riesgo"
+                    options={arlRisks.map((item: ArlRiskClass) => ({ value: item.id, label: `Riesgo ${item.level} (${arlRateLabel(item.rate)})` }))}
+                    onChange={setArlRiskClassId}
+                    disabled={hasPostedHistoryError}
+                    dropdownPosition="bottom"
+                    revealOnOpen
+                    className="h-12"
+                  />
                 </FieldBlock>
               </div>
 
-              {Boolean(run.contract && run.contract.isActive !== false) && (
+              {Boolean(contract && contract.isActive !== false) && (
                 <p className="mt-1 text-[11px] font-medium text-slate-500">
                   Contrato activo vigente. Para crear uno nuevo, primero debes inactivar o liquidar el contrato actual.
                 </p>
@@ -2400,12 +2370,30 @@ function EmployeePayrollEditorSheet({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <FieldBlock label="Fecha ingreso">
-                  <BigInput value={startDate} onChange={(event) => setStartDate(event.target.value)} type="date" disabled={hasPostedHistoryError} />
+              <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2", hasPostedHistoryError && "pointer-events-none opacity-50")}>
+                <FieldBlock label="Fecha ingreso" as="div">
+                  <DayPickerCalendar
+                    id="payroll-contract-start-calendar"
+                    tone="blue"
+                    showYearNavigation
+                    revealOnOpen
+                    selectedDate={startCalendarDate}
+                    placeholder="Sin fecha"
+                    formatLabel={formatNumericDate}
+                    onSelectDate={(date) => setStartDate(formatLocalDateKey(date))}
+                  />
                 </FieldBlock>
-                <FieldBlock label="Fecha salida">
-                  <BigInput value={endDate} onChange={(event) => setEndDate(event.target.value)} type="date" disabled={hasPostedHistoryError} />
+                <FieldBlock label="Fecha salida" as="div">
+                  <DayPickerCalendar
+                    id="payroll-contract-end-calendar"
+                    tone="blue"
+                    showYearNavigation
+                    revealOnOpen
+                    selectedDate={endCalendarDate}
+                    placeholder="Sin fecha de salida"
+                    formatLabel={formatNumericDate}
+                    onSelectDate={(date) => setEndDate(formatLocalDateKey(date))}
+                  />
                 </FieldBlock>
               </div>
 
@@ -2486,6 +2474,7 @@ function EmployeePayrollEditorSheet({
         {/* MODAL FOOTER */}
         <div className="shrink-0 border-t border-neutral-100 bg-white px-5 py-3.5">
           <PayrollSheetFooter
+            composer
             error={error}
             primaryLabel="Guardar"
             submitting={submitting}
@@ -2507,7 +2496,8 @@ function PayrollSummaryPanel({
   selectedPeriod,
   visualPaid,
   onToggleVisualPaid,
-  onOpenEditor,
+  onEmployeeAction,
+  badge,
 }: {
   run: PayrollRun;
   expanded: boolean;
@@ -2516,13 +2506,15 @@ function PayrollSummaryPanel({
   selectedPeriod?: PayrollPeriod;
   visualPaid?: boolean;
   onToggleVisualPaid?: (run: PayrollRun, paid: boolean) => void;
-  onOpenEditor?: (run: PayrollRun) => void;
+  onEmployeeAction?: (action: EmployeeMenuAction, run: PayrollRun) => void;
+  badge?: EmployeeStatusBadge;
 }) {
   // Valores escalados al período activo (quincenal o mensual)
   const netPayDisplay = toNumber(run.netPay);
   const salaryDisplay = toNumber(run.salaryEarned);
   const realCostDisplay = toNumber(run.realEmployerCost);
-  const devengadoLabel = selectedPeriod?.paymentCycle === "BIWEEKLY" ? "Devengado quincenal" : "Devengado mensual";
+  const isFortnightResult = selectedPeriod?.paymentCycle === "BIWEEKLY" || (run.preview && run.estimatedSegments?.length === 1);
+  const devengadoLabel = isFortnightResult ? "Devengado quincenal" : "Devengado mensual";
   const extras = [
     { label: "Horas extras", value: run.overtimeAmount },
     { label: "Comisiones", value: run.commissions },
@@ -2564,23 +2556,13 @@ function PayrollSummaryPanel({
             <div className="text-right">
               <p className="text-[16px] font-medium tabular-nums text-[#0fb18f]">{money(netPayDisplay)}</p>
               <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                {selectedPeriod?.paymentCycle === "BIWEEKLY" ? "Neto quincenal" : "Transferencia neta"}
+                {isFortnightResult ? "Neto quincenal" : "Transferencia neta"}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenEditor?.(run);
-              }}
-              className="p-1.5 text-slate-400 hover:text-[#0fb18f] hover:bg-slate-100 transition-colors rounded-full shrink-0 -mr-1"
-              title="Editar empleado"
-              aria-label="Editar"
-            >
-              <Edit3 className="h-4 w-4" />
-            </button>
+            <EmployeeActionsMenu onAction={(action) => onEmployeeAction?.(action, run)} />
           </div>
         </div>
+        <EmployeeStatusChip badge={badge} />
 
         <div className="mt-4 space-y-2">
           <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-slate-400">{devengadoLabel}</p>
@@ -2643,7 +2625,7 @@ function PayrollSummaryPanel({
           <div className="flex items-center gap-2 text-right">
             <div>
               <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                {selectedPeriod?.paymentCycle === "BIWEEKLY" ? "Costo real empresa (quincenal)" : "Costo real empresa"}
+                {isFortnightResult ? "Costo real empresa (quincenal)" : "Costo real empresa"}
               </p>
               <p className="text-[15px] font-medium tabular-nums text-slate-800">{money(realCostDisplay)}</p>
             </div>
@@ -2689,15 +2671,6 @@ function PayrollSummaryPanel({
       </article>
     </div>
   );
-}
-
-function formatSettlementDate(value?: string | Date | null): string {
-  if (!value) return "-";
-  const dateStr = typeof value === "string" ? value : value.toISOString();
-  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return "-";
-  const [, year, month, day] = match;
-  return `${day}/${month}/${year}`;
 }
 
 function SettlementPanelLegacy({ settlement }: { settlement?: Settlement }) {
@@ -2828,11 +2801,13 @@ function SettlementPanel({
     : new Date().getFullYear();
 
   useEffect(() => {
-    if (settlement?.contractId) {
-      payrollApi.listBenefitPayments(settlement.contractId)
-        .then(setBenefitPayments)
-        .catch(console.error);
-    }
+    if (!settlement?.contractId) return;
+    // Cancel on contract change/unmount (e.g. deleted employee): late responses never apply.
+    const controller = new AbortController();
+    payrollApi.listBenefitPayments(settlement.contractId, controller.signal)
+      .then(setBenefitPayments)
+      .catch((error) => { if (!controller.signal.aborted) console.error(error); });
+    return () => controller.abort();
   }, [settlement?.contractId]);
 
   const closePaymentModal = (force = false) => {
@@ -3275,8 +3250,10 @@ function EmployeeCarousel({
   onLiquidateContract,
   contractLiquidated,
   settlementPosting,
-  onOpenEditor,
+  onEmployeeAction,
+  badge,
 }: {
+  badge?: EmployeeStatusBadge;
   run: PayrollRun;
   settlement?: Settlement;
   expanded: boolean;
@@ -3290,7 +3267,7 @@ function EmployeeCarousel({
   onLiquidateContract?: (run: PayrollRun, settlement: Settlement) => void;
   contractLiquidated?: boolean;
   settlementPosting?: boolean;
-  onOpenEditor?: (run: PayrollRun) => void;
+  onEmployeeAction?: (action: EmployeeMenuAction, run: PayrollRun) => void;
 }) {
   return (
     <div
@@ -3306,7 +3283,8 @@ function EmployeeCarousel({
           selectedPeriod={selectedPeriod}
           visualPaid={visualPaid}
           onToggleVisualPaid={onToggleVisualPaid}
-          onOpenEditor={onOpenEditor}
+          onEmployeeAction={onEmployeeAction}
+          badge={badge}
         />
         <SettlementPanel
           settlement={settlement}
@@ -3326,13 +3304,17 @@ function EmployeeStandaloneCard({
   complementaryAvailable,
   fallbackReason,
   onComplementaryRun,
+  onEmployeeAction,
+  badge,
 }: {
   employee: Employee;
   contract?: Contract | null;
   selectedPeriod?: PayrollPeriod;
   complementaryAvailable?: boolean;
-  fallbackReason: "PREVIEW_LOADING" | "PREVIEW_ERROR" | "NOT_APPLICABLE" | "NO_CONTRACT";
+  fallbackReason: "PREVIEW_LOADING" | "PREVIEW_ERROR" | "NOT_APPLICABLE" | "NO_CONTRACT" | "ARCHIVED_NO_RUN";
   onComplementaryRun?: (employee: Employee) => void;
+  onEmployeeAction?: (action: EmployeeMenuAction) => void;
+  badge?: EmployeeStatusBadge;
 }) {
   return (
     <article className="overflow-hidden rounded-[24px] border border-slate-100 bg-white p-4 shadow-sm">
@@ -3355,7 +3337,9 @@ function EmployeeStandaloneCard({
             <p className="max-w-[90px] text-[11px] font-medium leading-snug text-amber-600">Crear contrato para calcular nomina</p>
           )}
         </div>
+        {onEmployeeAction && <EmployeeActionsMenu onAction={onEmployeeAction} />}
       </div>
+      <EmployeeStatusChip badge={badge} />
 
       <p className={cn(
         "mb-3 rounded-2xl px-3 py-2 text-[11px] font-medium",
@@ -3369,7 +3353,11 @@ function EmployeeStandaloneCard({
               ? "No fue posible calcular la vista previa."
               : fallbackReason === "NO_CONTRACT"
                 ? "Crea un contrato para calcular la nómina."
-                : "No aplica al período seleccionado."}
+                : fallbackReason === "ARCHIVED_NO_RUN"
+                  ? contract?.paymentCycle === "BIWEEKLY"
+                    ? "Nómina quincenal: consultá sus quincenas y pagos pendientes en «Pagar nómina»."
+                    : "Sin nómina mensual registrada en este período."
+                  : "No aplica al período seleccionado."}
       </p>
 
       {complementaryAvailable && (
@@ -3790,13 +3778,10 @@ function ContractManagementSheet({
         paymentCycle,
         arlRiskClassId,
       };
-      if (editing) {
-        await payrollApi.updateContract(editing.id, payload);
-        toast.success("Contrato actualizado");
-      } else {
-        await payrollApi.createContract(employeeId, payload);
-        toast.success("Contrato creado");
-      }
+      const { payrollGeneration } = editing
+        ? await payrollApi.updateContract(editing.id, payload)
+        : await payrollApi.createContract(employeeId, payload);
+      reportPayrollGeneration(payrollGeneration, editing ? "Contrato actualizado." : "Contrato creado.");
       resetForm();
       await loadContracts();
       onChanged();
@@ -4300,6 +4285,8 @@ function PayrollNewsSheet({
   const sheetContract = run?.contract ?? contract ?? null;
   const editable = isPeriodEditable(selectedPeriod);
 
+  const newsPeriodId = selectedPeriod?.id;
+  const defaultEndDate = settlementDefaultEndDate(sheetContract, selectedPeriod);
   useEffect(() => {
     if (!open) return;
     setWorkedDays("30");
@@ -4307,17 +4294,17 @@ function PayrollNewsSheet({
     setNonSalaryBonus(String(run?.nonSalaryBonus ?? "0"));
     setLoans(String(runLoanDeductionValue(run)));
     setOtherDeductions(String(runOtherDeductionsValue(run)));
-    setSimulatedEndDate(settlementDefaultEndDate(contract ?? run?.contract, selectedPeriod));
+    setSimulatedEndDate(defaultEndDate);
     setPreview(run?.preview ? run : null);
     setSettlementPreview(null);
     setEvents([]);
     setEventDate("");
     setEventHours("1");
     setError(null);
-    if (selectedPeriod?.id) {
-      payrollApi.listEvents(selectedPeriod.id, employeeId).then(setEvents).catch(() => setEvents([]));
+    if (newsPeriodId) {
+      payrollApi.listEvents(newsPeriodId, employeeId).then(setEvents).catch(() => setEvents([]));
     }
-  }, [contract, employeeId, open, run, selectedPeriod]);
+  }, [defaultEndDate, employeeId, open, run, newsPeriodId]);
 
   const totalOvertimeHours = events.reduce((sum, item) => sum + numberValue(item.quantity), 0);
 
@@ -4342,7 +4329,7 @@ function PayrollNewsSheet({
       !selectedPeriod ||
       !isPeriodEditable(selectedPeriod)
     ) return;
-    if (!isContractCompatibleWithPayrollPeriod(sheetContract, selectedPeriod)) {
+    if (sheetEmployee?.isActive === false || !isContractCompatibleWithPayrollPeriod(sheetContract, selectedPeriod)) {
       setPreview(null);
       setError("El contrato no aplica al ciclo del período seleccionado.");
       return;
@@ -4384,7 +4371,7 @@ function PayrollNewsSheet({
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [buildPayload, employeeId, onSettlementPreview, open, selectedPeriod, sheetContract, simulatedEndDate]);
+  }, [buildPayload, employeeId, onSettlementPreview, open, selectedPeriod, sheetContract, sheetEmployee?.isActive, simulatedEndDate]);
 
   const save = async () => {
     if (!employeeId || !selectedPeriod) return setError("Selecciona un periodo con empleado activo.");
@@ -4420,6 +4407,7 @@ function PayrollNewsSheet({
     setSubmitting(true);
     try {
       const created = await payrollApi.createEvent(selectedPeriod.id, { employeeId, type: "OVERTIME", startDate: eventDate, quantity: numberValue(eventHours), unit: "HOURS", overtimeCode: eventCode, notes: eventNotes || undefined, status: eventStatus });
+      onFinished(selectedPeriod.id);
       setEvents((current) => [...current, created]); setEventHours("1"); setEventNotes("");
     } catch (err) { setError(payrollErrorMessage(err, "No se pudo registrar la novedad.")); }
     finally { setSubmitting(false); }
@@ -4557,290 +4545,571 @@ function PayrollNewsSheet({
   );
 }
 
-function SettlementSimulationSheet({
-  open,
-  onClose,
-  employees,
-  selectedPeriod,
-  onFinished,
+
+function ContractVersionNotice() {
+  return (
+    <div className="rounded-[20px] border border-sky-100 bg-sky-50 p-3 text-xs font-medium leading-relaxed text-sky-800">
+      Al crear el nuevo contrato, el contrato actual quedará inactivo y conservará su historial.
+      Para retirar al empleado usá «Desvincular empleado».
+    </div>
+  );
+}
+
+type EmployeeMenuAction = "edit" | "history" | "offboard";
+type OffboardingStep = "choose" | "terminate" | "delete" | "history";
+
+function EmployeeActionsMenu({
+  onAction,
 }: {
-  open: boolean;
-  onClose: () => void;
-  employees: Employee[];
-  selectedPeriod?: PayrollPeriod;
-  onFinished: (settlement: Settlement) => void;
+  onAction: (action: EmployeeMenuAction) => void;
 }) {
-  const [employeeId, setEmployeeId] = useState("");
-  const [contracts, setContracts] = useState<Contract[]>([]);
-  const [contractId, setContractId] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [settlement, setSettlement] = useState<Settlement | null>(null);
-  const [loadingContracts, setLoadingContracts] = useState(false);
+  const [open, setOpen] = useState(false);
+  const choose = (action: EmployeeMenuAction) => {
+    setOpen(false);
+    onAction(action);
+  };
+  return (
+    // Portal events bubble through React: keep clicks/keys from toggling the card below.
+    <span className="-mr-2 -mt-2 shrink-0" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <CardActionsMenu open={open} onOpenChange={setOpen} triggerLabel="Acciones del empleado" menuLabel="Acciones del empleado">
+        <button type="button" className={cardMenuActionClass} onClick={() => choose("edit")}>
+          <Edit3 className="h-4 w-4 text-slate-400" /> Editar empleado
+        </button>
+        <button type="button" className={cardMenuActionClass} onClick={() => choose("history")}>
+          <History className="h-4 w-4 text-slate-400" /> Consultar historial
+        </button>
+        <div role="separator" className="mx-2 my-1 h-px bg-slate-100" />
+        <button type="button" className={cn(cardMenuActionClass, "text-rose-600 hover:bg-rose-50")} onClick={() => choose("offboard")}>
+          <UserMinus className="h-4 w-4" /> Desvincular empleado
+        </button>
+      </CardActionsMenu>
+    </span>
+  );
+}
+
+function OffboardingOptionCard({
+  icon,
+  iconClassName,
+  title,
+  description,
+  disabledReason,
+  onClick,
+}: {
+  icon: ReactNode;
+  iconClassName: string;
+  title: string;
+  description: string;
+  disabledReason?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={Boolean(disabledReason)}
+      className="flex w-full items-center gap-3 rounded-[22px] border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:shadow-sm"
+    >
+      <span className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-full", iconClassName)}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-slate-900">{title}</span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">{description}</span>
+        {disabledReason && <span className="mt-1 block text-[11px] font-medium text-amber-700">{disabledReason}</span>}
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+    </button>
+  );
+}
+
+/** Active employees whose contract already expired without a definitive settlement. */
+function PendingSettlementSection({
+  rows,
+  onEmployeeAction,
+}: {
+  rows: { employee: Employee; contract: Contract }[];
+  onEmployeeAction: (action: EmployeeMenuAction, employee: Employee, contract: Contract | null) => void;
+}) {
+  return (
+    <section aria-label="Pendientes de liquidación de períodos anteriores" className="pt-2">
+      <h3 className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-widest text-slate-400">
+        Vencidos en períodos anteriores · {rows.length}
+      </h3>
+      <ul className="space-y-2">
+        {rows.map(({ employee, contract }) => (
+          <li key={employee.id} className="flex items-center gap-3 rounded-[20px] border border-slate-100 bg-white px-4 py-3 shadow-sm">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-slate-900">{employeeName(employee)}</p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                <span>Fin de contrato: {formatSettlementDate(contract.endDate ?? "")}</span>
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">Contrato vencido</span>
+              </p>
+            </div>
+            <EmployeeActionsMenu onAction={(action) => onEmployeeAction(action, employee, contract)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function EmployeeOffboardingSheet({
+  employee,
+  contract,
+  onClose,
+  onChoose,
+}: {
+  employee: Employee | null;
+  contract: Contract | null;
+  onClose: () => void;
+  onChoose: (step: "terminate" | "delete") => void;
+}) {
+  const contractEnded = !contract || contract.isActive === false;
+  return (
+    <SheetShell
+      open={Boolean(employee)}
+      onClose={onClose}
+      title="Desvincular empleado"
+      subtitle={employee ? employeeName(employee) : ""}
+      accent="text-rose-600"
+      footer={
+        // Chat-style close only: the option cards already continue the flow.
+        <WhatsappComposer
+          leftIconVariant="x"
+          leftAction={onClose}
+          plusAriaLabel="Cancelar"
+          centerContent={<span className="block text-sm font-medium text-slate-500">Elegí una opción para continuar</span>}
+          rightButtonClassName="hidden"
+          className="rounded-[24px] border border-slate-200 bg-white p-1 shadow-sm"
+        />
+      }
+    >
+      <p className="mb-4 text-sm leading-relaxed text-slate-500">Seleccioná cómo deseás retirar al empleado de tu negocio.</p>
+      <div className="space-y-3">
+        <OffboardingOptionCard
+          icon={<FileCheck2 className="h-5 w-5" />}
+          iconClassName="bg-violet-50 text-violet-600"
+          title="Finalizar contrato laboral"
+          description="Calcular la liquidación final, registrar las obligaciones correspondientes y archivar al empleado."
+          disabledReason={contractEnded ? "El empleado no tiene un contrato vigente para finalizar." : undefined}
+          onClick={() => onChoose("terminate")}
+        />
+        <OffboardingOptionCard
+          icon={<Trash2 className="h-5 w-5" />}
+          iconClassName="bg-rose-50 text-rose-600"
+          title="Eliminar registro incorrecto"
+          description="Eliminar un empleado registrado por error, siempre que no posea operaciones asociadas."
+          onClick={() => onChoose("delete")}
+        />
+      </div>
+    </SheetShell>
+  );
+}
+
+function ContractTerminationSheet({
+  employee,
+  contract,
+  terminationEnabled,
+  onClose,
+  onTerminated,
+}: {
+  employee: Employee | null;
+  contract: Contract | null;
+  terminationEnabled: boolean;
+  onClose: () => void;
+  onTerminated: () => void;
+}) {
+  const open = Boolean(employee && contract);
+  const today = getBusinessDayKey(new Date());
+  const startKey = contract?.startDate?.slice(0, 10) ?? "";
+  // Mounted fresh (keyed) for every opening, so no reset effect is needed.
+  // Starts on the end date already registered in the contract (the effective
+  // retirement), not on the day the operation is recorded.
+  const registeredEnd = contract?.endDate?.slice(0, 10) ?? "";
+  const [endDate, setEndDate] = useState(registeredEnd && registeredEnd >= startKey ? registeredEnd : today);
+  const [reason, setReason] = useState<PayrollTerminationReason | "">("");
+  const [note, setNote] = useState("");
+  const [result, setResult] = useState<{ key: string; settlement?: Settlement; error?: string } | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [confirmingPost, setConfirmingPost] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  // Stable Date objects: the calendar resets its visible month whenever selectedDate changes identity.
+  const calendarDates = useMemo(() => ({
+    selected: dateFromKey(endDate),
+    today: dateFromKey(today),
+    min: startKey ? dateFromKey(startKey) : undefined,
+  }), [endDate, today, startKey]);
 
+  const dateError = !/^\d{4}-\d{2}-\d{2}$/.test(endDate)
+    ? "Seleccioná una fecha de finalización."
+    : startKey && endDate < startKey
+      ? `La fecha de finalización no puede ser anterior a la fecha de ingreso (${formatSettlementDate(startKey)}).`
+      : null;
+
+  // Amounts always come from the existing simulation service; the reason is never sent to it.
+  const requestKey = open && contract && !dateError ? endDate : null;
   useEffect(() => {
-    if (!open) return;
-    setError(null);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !employeeId) {
-      setContracts([]);
-      setContractId("");
-      return;
-    }
-
+    if (!contract || !requestKey) return;
     let alive = true;
-    setLoadingContracts(true);
-    payrollApi
-      .listContracts(employeeId)
-      .then((data) => {
-        if (!alive) return;
-        setContracts(data);
-        const nextContract = data.find((contract) => !contract.endDate) ?? data[0];
-        setContractId(nextContract?.id ?? "");
-        setEndDate(isoDate(nextContract?.endDate));
-      })
-      .catch((err) => {
-        console.error(err);
-        if (alive) setError("No se pudieron cargar los contratos del empleado.");
-      })
-      .finally(() => {
-        if (alive) setLoadingContracts(false);
-      });
-
-    return () => {
-      alive = false;
-    };
-  }, [employeeId, open]);
-
-  const selectedContract = contracts.find((contract) => contract.id === contractId);
-
-  useEffect(() => {
-    if (!open || !selectedContract) return;
-    setEndDate((current) => current || isoDate(selectedContract.endDate));
-  }, [open, selectedContract]);
-
-  const handleClose = () => {
-    setEmployeeId("");
-    setContracts([]);
-    setContractId("");
-    setEndDate("");
-    setSettlement(null);
-    setConfirmingPost(false);
-    setError(null);
-    onClose();
-  };
-
-  const handleSimulate = async () => {
-    if (!employeeId) {
-      setError("Selecciona un empleado.");
-      return;
-    }
-    if (!contractId) {
-      setError("Selecciona un contrato.");
-      return;
-    }
-
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await payrollApi.simulateSettlement(contractId, {
-        ...(endDate ? { endDate } : {}),
-        ...(selectedPeriod ? { calculationYear: selectedPeriod.year } : {}),
-      });
-      setSettlement(result);
-      onFinished(result);
-      toast.success("Liquidacion simulada");
-    } catch (err) {
-      if (err instanceof AppApiError) {
-        setError(err.message);
-      } else {
-        console.error(err);
-        setError("No se pudo simular la liquidacion.");
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!open || !contractId) return;
-    let alive = true;
-    const timer = window.setTimeout(async () => {
-      setSubmitting(true);
-      setError(null);
-      try {
-        const result = await payrollApi.simulateSettlement(contractId, {
-          ...(endDate ? { endDate } : {}),
-          ...(selectedPeriod ? { calculationYear: selectedPeriod.year } : {}),
+    const timer = window.setTimeout(() => {
+      payrollApi.simulateSettlement(contract.id, { endDate: requestKey })
+        .then((settlement) => { if (alive) setResult({ key: requestKey, settlement }); })
+        .catch((err: unknown) => {
+          if (alive) setResult({ key: requestKey, error: err instanceof AppApiError ? err.message : "No se pudo calcular el informe preliminar." });
         });
-        if (!alive) return;
-        setSettlement(result);
-        onFinished(result);
-      } catch (err) {
-        if (alive) setError(err instanceof AppApiError ? err.message : "No se pudo simular la liquidacion.");
-      } finally {
-        if (alive) setSubmitting(false);
-      }
-    }, 500);
+    }, 300);
     return () => {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [contractId, endDate, onFinished, open, selectedPeriod]);
+  }, [contract, requestKey]);
+  const current = result && result.key === requestKey ? result : null;
+  const preview = current?.settlement ?? null;
+  const loading = Boolean(requestKey) && !current;
+  const error = submitError ?? current?.error ?? null;
 
-  const handlePostSettlement = async () => {
-    if (!contractId) return;
-    if (!endDate) {
-      setError("Para postear una liquidacion real debes indicar fecha de salida.");
-      return;
-    }
-    if (!confirmingPost) {
-      setConfirmingPost(true);
-      return;
-    }
+  if (!open || !employee || !contract) return null;
+
+  const futureDate = endDate > today;
+  const noteRequired = reason === "OTHER" && !note.trim();
+  // The employee's own reason comes first; the generic lock only when nothing else applies.
+  const confirmBlockedReason = futureDate
+    ? `Podés confirmar la desvinculación a partir del ${formatSettlementDate(endDate)}.`
+    : (preview?.confirmationBlocker?.message ??
+      (!terminationEnabled
+        ? "Confirmación temporalmente no disponible"
+        : preview && !reason
+          ? "Seleccioná el motivo de finalización para confirmar."
+          : noteRequired
+            ? "Describí el motivo para confirmar."
+            : null));
+  const canConfirm = !confirmBlockedReason && !dateError && !loading && Boolean(preview) && Boolean(reason) && !noteRequired;
+
+  const confirmTermination = async () => {
+    if (!reason || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
-    setError(null);
+    setSubmitError(null);
     try {
-      const posted = await payrollApi.createSettlement(contractId, {
+      await payrollApi.createSettlement(contract.id, {
         endDate,
-        ...(selectedPeriod ? { calculationYear: selectedPeriod.year } : {}),
+        terminationReason: reason,
+        ...(note.trim() ? { terminationNote: note.trim() } : {}),
       });
-      setSettlement(posted);
-      onFinished(posted);
-      toast.success("Liquidacion posteada");
-      setConfirmingPost(false);
+      toast.success("Empleado desvinculado. La liquidación quedó registrada como obligación pendiente de pago.");
+      setConfirmOpen(false);
+      onTerminated();
     } catch (err) {
-      setError(err instanceof AppApiError ? err.message : "No se pudo postear la liquidacion.");
+      setConfirmOpen(false);
+      setSubmitError(err instanceof AppApiError ? err.message : "No se pudo confirmar la desvinculación.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  if (!open) return null;
+  return (
+    <>
+      <SheetShell
+        open
+        onClose={() => !submitting && onClose()}
+        title="Liquidación de contrato"
+        subtitle="Informe preliminar"
+        accent="text-violet-600"
+        footer={
+          <div className="space-y-2">
+            {confirmBlockedReason && (
+              <p className="text-center text-[11px] font-medium leading-relaxed text-amber-700">{confirmBlockedReason}</p>
+            )}
+            <PayrollSheetFooter
+              composer
+              primaryLabel="Confirmar desvinculación"
+              submitting={submitting}
+              primaryDisabled={!canConfirm}
+              onCancel={onClose}
+              onPrimary={() => setConfirmOpen(true)}
+            />
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <section className="flex items-center gap-3 rounded-[24px] border border-slate-100 bg-white p-4 shadow-sm">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#0fb18f]/12 text-sm font-medium text-[#0f8f76]">
+              {initials(employee)}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-medium text-slate-900">{employeeName(employee)}</p>
+              <p className="text-xs text-slate-500">Fecha de ingreso: {formatSettlementDate(startKey)}</p>
+            </div>
+          </section>
+
+          <FieldBlock label="Fecha de finalización">
+            <DayPickerCalendar
+              id="settlement-end-date-calendar"
+              tone="blue"
+              showYearNavigation
+              revealOnOpen
+              selectedDate={calendarDates.selected}
+              todayDate={calendarDates.today}
+              minDate={calendarDates.min}
+              formatLabel={formatNumericDate}
+              onSelectDate={(date) => { setSubmitError(null); setEndDate(formatLocalDateKey(date)); }}
+            />
+          </FieldBlock>
+          {dateError && <p className="-mt-2 px-1 text-xs font-medium text-rose-600">{dateError}</p>}
+
+          <FieldBlock label="Motivo de finalización">
+            <CustomSelect
+              id="settlement-termination-reason"
+              value={reason}
+              placeholder="Seleccioná un motivo"
+              dropdownPosition="bottom"
+              revealOnOpen
+              options={TERMINATION_REASON_OPTIONS}
+              onChange={(value) => setReason(value as PayrollTerminationReason)}
+            />
+          </FieldBlock>
+          {reason === "OTHER" && (
+            <FieldBlock label="Observación">
+              <textarea
+                value={note}
+                maxLength={500}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Describí el motivo"
+                className="min-h-20 w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-800 outline-none transition focus:border-emerald-400"
+              />
+            </FieldBlock>
+          )}
+
+          {loading && <p className="rounded-2xl bg-slate-50 px-4 py-3 text-center text-xs text-slate-500">Calculando informe preliminar…</p>}
+          {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+          {preview && !loading && <SettlementReportDetail settlement={preview} />}
+          <p className="px-1 text-[11px] leading-relaxed text-slate-500">
+            Incluye solo las prestaciones soportadas actualmente por Sactec. No incluye salarios pendientes, indemnizaciones ni prestaciones de años anteriores.
+          </p>
+        </div>
+      </SheetShell>
+      <PayrollConfirmDialog
+        open={confirmOpen}
+        title="¿Confirmar desvinculación?"
+        description={`Se registrará la liquidación de ${employeeName(employee)} al ${formatSettlementDate(endDate)} como obligación pendiente de pago, se finalizará el contrato y se archivará al empleado. Esta acción no se puede deshacer.`}
+        confirmLabel="Confirmar desvinculación"
+        intent="settlement"
+        loading={submitting}
+        onConfirm={confirmTermination}
+        onCancel={() => !submitting && setConfirmOpen(false)}
+      />
+    </>
+  );
+}
+
+const TERMINATION_REASON_OPTIONS = (Object.keys(TERMINATION_REASON_LABELS) as PayrollTerminationReason[])
+  .map((value) => ({ value, label: TERMINATION_REASON_LABELS[value] }));
+
+// Noon local time keeps the calendar day stable across UTC offsets.
+function dateFromKey(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  return y && m && d ? new Date(y, m - 1, d, 12) : new Date();
+}
+
+function formatNumericDate(date: Date) {
+  return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
+}
+
+function DeleteEmployeeRecordSheet({
+  employee,
+  onClose,
+  onDeleted,
+}: {
+  employee: Employee | null;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const [check, setCheck] = useState<EmployeeDeletionCheck | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!employee) return;
+    let alive = true;
+    payrollApi.getEmployeeDeletionCheck(employee.id)
+      .then((result) => { if (alive) setCheck(result); })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof AppApiError ? err.message : "No se pudieron verificar las condiciones de eliminación.");
+      });
+    return () => { alive = false; };
+  }, [employee]);
+
+  if (!employee) return null;
+
+  const remove = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      // The backend re-checks every dependency inside the delete transaction.
+      await payrollApi.hardDeleteEmployee(employee.id);
+      toast.success("Registro eliminado.");
+      onDeleted();
+    } catch (err) {
+      setError(err instanceof AppApiError ? err.message : "No se pudo eliminar el registro.");
+      payrollApi.getEmployeeDeletionCheck(employee.id).then(setCheck).catch(() => undefined);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end bg-black/40 p-0 sm:items-center sm:justify-center sm:p-4">
-      <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-[28px]">
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-violet-500">Liquidacion</p>
-            <h2 className="mt-1 text-lg font-medium text-slate-900">Simular contrato</h2>
+    <SheetShell
+      open
+      onClose={() => !deleting && onClose()}
+      title="Eliminar registro incorrecto"
+      subtitle="Eliminación permanente"
+      accent="text-rose-600"
+      footer={
+        <PayrollSheetFooter
+          composer
+          primaryLabel={deleting ? "Eliminando..." : "Eliminar registro"}
+          submitting={deleting}
+          primaryDisabled={!check?.canDelete}
+          onCancel={onClose}
+          onPrimary={remove}
+        />
+      }
+    >
+      <div className="space-y-4">
+        <section className="flex items-center gap-3 rounded-[24px] border border-rose-100 bg-white p-4 shadow-sm">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-rose-50 text-rose-600">
+            <Trash2 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-medium text-slate-900">{employeeName(employee)}</p>
+            <p className="text-xs text-slate-500">{employee.documentNumber ?? "Sin documento"}</p>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-500"
-            aria-label="Cerrar"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        </section>
 
-        <div className="space-y-3">
-          <select
-            value={employeeId}
-            onChange={(event) => {
-              setEmployeeId(event.target.value);
-              setSettlement(null);
-            }}
-            className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none focus:border-violet-300"
-          >
-            <option value="">Empleado</option>
-            {employees.map((employee) => (
-              <option key={employee.id} value={employee.id}>
-                {employeeName(employee)} {employee.documentNumber ? `- ${employee.documentNumber}` : ""}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={contractId}
-            onChange={(event) => {
-              setContractId(event.target.value);
-              setSettlement(null);
-            }}
-            disabled={!employeeId || loadingContracts}
-            className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none focus:border-violet-300 disabled:opacity-60"
-          >
-            <option value="">{loadingContracts ? "Cargando contratos..." : "Contrato"}</option>
-            {contracts.map((contract) => (
-              <option key={contract.id} value={contract.id}>
-                {formatCivilDate(contract.startDate)} - {contract.endDate ? formatCivilDate(contract.endDate) : "Activo"}
-              </option>
-            ))}
-          </select>
-
-          <label className="block rounded-2xl bg-slate-50 p-3">
-            <span className="text-xs font-medium text-slate-500">Fecha de salida opcional</span>
-            <input
-              value={endDate}
-              onChange={(event) => setEndDate(event.target.value)}
-              type="date"
-              className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-violet-300"
-            />
-            <span className="mt-2 block text-[11px] text-slate-400">
-              Si dejás vacío este campo y el contrato no tiene fecha de salida, se proyecta al día actual.
-            </span>
-          </label>
-
-          {confirmingPost && (
-            <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3 text-xs font-medium text-rose-700">
-              Esta acción generará la liquidación definitiva y cerrará el contrato.
-            </div>
+        <section className="rounded-[24px] border border-slate-100 bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-medium uppercase tracking-widest text-slate-400">Validaciones de eliminación</p>
+          {!check && !error && <p className="mt-3 text-xs text-slate-400">Verificando operaciones asociadas…</p>}
+          {check && (
+            <ul className="mt-2 space-y-1.5">
+              {check.checks.map((item) => (
+                <li key={item.code} className="flex items-center justify-between gap-3 text-[13px]">
+                  <span className="text-slate-600">{item.label}</span>
+                  <span className={cn("font-medium tabular-nums", item.count ? "text-rose-600" : "text-emerald-600")}>
+                    {item.count ? `${item.count} asociada${item.count === 1 ? "" : "s"}` : "Sin registros"}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
+        </section>
 
-          {selectedContract && (
-            <div className="rounded-2xl bg-violet-50 p-3 text-xs text-violet-800">
-              Ingreso: {formatCivilDate(selectedContract.startDate)} · Salario: {money(selectedContract.salaryMonthly)}
-            </div>
-          )}
-        </div>
-
-        {error && (
-          <p className="mt-3 rounded-2xl bg-rose-50 px-3 py-2 text-[12px] font-medium text-rose-600">
-            {error}
+        {check && !check.canDelete && (
+          <p className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-800">
+            No puede eliminarse: {check.checks.filter((item) => item.count > 0).map((item) => `${item.label.toLowerCase()} (${item.count})`).join(", ")}. Usá «Finalizar contrato laboral».
           </p>
         )}
-
-        {settlement && (
-          <div className="mt-4">
-            <SettlementPanel settlement={settlement} />
-          </div>
+        {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+        {/* Irreversible-action warning only when the deletion can actually happen. */}
+        {check?.canDelete && Boolean(check.draftPayrollRuns) && (
+          <p className="text-xs text-slate-600">
+            {check.draftPayrollRuns === 1
+              ? "También se eliminará 1 nómina calculada sin pagos ni novedades."
+              : `También se eliminarán ${check.draftPayrollRuns} nóminas calculadas sin pagos ni novedades.`}
+          </p>
         )}
-
-        <div className="mt-5 flex gap-2">
-          <button
-            type="button"
-            onClick={handleClose}
-            className="h-12 flex-1 rounded-2xl bg-slate-100 text-sm font-medium text-slate-600"
-          >
-            Cerrar
-          </button>
-
-
-
-
-
-
-
-
-        </div>
-        {settlement && (
-          <button
-            type="button"
-            onClick={handlePostSettlement}
-            disabled={submitting}
-            className="mt-2 h-12 w-full rounded-2xl bg-slate-900 text-sm font-medium text-white disabled:opacity-60"
-          >
-            {confirmingPost ? "Confirmar registro definitivo" : "Registrar liquidacion"}
-          </button>
+        {check?.canDelete && (
+          <p className="flex items-start gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-xs font-medium leading-relaxed text-rose-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            Esta acción es permanente y no se puede deshacer.
+          </p>
         )}
       </div>
-    </div>
+    </SheetShell>
+  );
+}
+
+function EmployeeHistorySheet({ employee, onClose }: { employee: Employee | null; onClose: () => void }) {
+  const [contracts, setContracts] = useState<Contract[] | null>(null);
+  const [settlements, setSettlements] = useState<Settlement[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reportId, setReportId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!employee) return;
+    let alive = true;
+    Promise.all([payrollApi.listContracts(employee.id), payrollApi.listSettlements({ employeeId: employee.id })])
+      .then(([contractRows, settlementRows]) => {
+        if (!alive) return;
+        setContracts(contractRows);
+        setSettlements(settlementRows.filter((row) => row.type === "REAL_TERMINATION"));
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof AppApiError ? err.message : "No se pudo cargar el historial.");
+      });
+    return () => { alive = false; };
+  }, [employee]);
+
+  if (!employee) return null;
+
+  return (
+    <>
+      <SheetShell
+        open
+        onClose={onClose}
+        title="Historial del empleado"
+        subtitle={employeeName(employee)}
+        footer={
+          <button type="button" onClick={onClose} className="h-11 w-full rounded-2xl bg-slate-100 text-sm font-medium text-slate-700 hover:bg-slate-200">
+            Cerrar
+          </button>
+        }
+      >
+        {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+        {!error && !contracts && <p className="py-8 text-center text-sm text-slate-400">Cargando historial…</p>}
+        {contracts && (
+          <div className="space-y-4">
+            <section className="rounded-[24px] border border-slate-100 bg-white p-4 shadow-sm">
+              <p className="text-[10px] font-medium uppercase tracking-widest text-slate-400">Contratos</p>
+              <ul className="mt-2 divide-y divide-slate-100">
+                {contracts.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-800">{item.contractType === "FIXED_TERM" ? "Término fijo" : "Término indefinido"} · {money(item.salaryMonthly)}</p>
+                      <p className="text-xs text-slate-500">{formatSettlementDate(item.startDate)} — {item.endDate ? formatSettlementDate(item.endDate) : "sin fecha de fin"}</p>
+                    </div>
+                    <span className={cn("shrink-0 rounded-full px-2 py-1 text-[10px] font-medium", item.isActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")}>
+                      {item.isActive ? "Activo" : "Finalizado"}
+                    </span>
+                  </li>
+                ))}
+                {!contracts.length && <li className="py-2 text-xs text-slate-400">Sin contratos registrados.</li>}
+              </ul>
+            </section>
+            <section className="rounded-[24px] border border-slate-100 bg-white p-4 shadow-sm">
+              <p className="text-[10px] font-medium uppercase tracking-widest text-slate-400">Liquidaciones de contrato</p>
+              <ul className="mt-2 divide-y divide-slate-100">
+                {(settlements ?? []).map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-800">{formatSettlementDate(item.requestedEndDate ?? item.endDate)} · {money(item.totalAmount)}</p>
+                      <p className="text-xs text-slate-500">
+                        {item.terminationReason ? TERMINATION_REASON_LABELS[item.terminationReason] : "Motivo no informado"}
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => setReportId(item.id)} className="shrink-0 rounded-xl bg-violet-50 px-3 py-1.5 text-[11px] font-medium text-violet-700 hover:bg-violet-100">
+                      Ver informe
+                    </button>
+                  </li>
+                ))}
+                {settlements && !settlements.length && <li className="py-2 text-xs text-slate-400">Sin liquidaciones registradas.</li>}
+              </ul>
+            </section>
+          </div>
+        )}
+      </SheetShell>
+      <SettlementReportSheet settlementId={reportId} onClose={() => setReportId(null)} />
+    </>
   );
 }
 
@@ -4854,10 +5123,14 @@ export default function PayrollPage() {
   const [activeCycle, setActiveCycle] = useState<ActivePayrollCycle>(MONTHLY_PAYROLL_CYCLE);
   const [runs, setRuns] = useState<PayrollRun[]>([]);
   const [pagePreviewRuns, setPagePreviewRuns] = useState<PayrollRun[]>([]);
-  const [pagePreviewTotals, setPagePreviewTotals] = useState<PayrollPreviewTotals | null>(null);
   const [pagePreviewLoading, setPagePreviewLoading] = useState(false);
   const [pagePreviewError, setPagePreviewError] = useState<string | null>(null);
   const [settlements, setSettlements] = useState<Record<string, Settlement>>({});
+  // Archived employees: history rows only, kept out of `employees` (selectors and payroll actions).
+  const [archivedEmployees, setArchivedEmployees] = useState<Employee[]>([]);
+  // Every definitive termination (not only the latest per employee) to classify each period.
+  const [terminations, setTerminations] = useState<Settlement[]>([]);
+  const [employeeFilter, setEmployeeFilter] = useState<EmployeeListFilter>("ALL");
   const [periodsLoading, setPeriodsLoading] = useState(true);
   const [employeesLoading, setEmployeesLoading] = useState(true);
   const [runsLoading, setRunsLoading] = useState(false);
@@ -4871,13 +5144,12 @@ export default function PayrollPage() {
   const [quickSheetMode, setQuickSheetMode] = useState<Exclude<PayrollSheetMode, "editEmployee"> | null>(null);
   const [quickInitialEmployee, setQuickInitialEmployee] = useState<Employee | null>(null);
   const [newsSheetOpen, setNewsSheetOpen] = useState(false);
-  const [settlementSheetOpen, setSettlementSheetOpen] = useState(false);
   const [employeeToEdit, setEmployeeToEdit] = useState<Employee | null>(null);
   const [newsRun, setNewsRun] = useState<PayrollRun | null>(null);
   const [newsEmployee, setNewsEmployee] = useState<Employee | null>(null);
   const [newsContract, setNewsContract] = useState<Contract | null>(null);
   const [editorSheetOpen, setEditorSheetOpen] = useState(false);
-  const [editorRun, setEditorRun] = useState<PayrollRun | null>(null);
+  const [editorTarget, setEditorTarget] = useState<{ employee: Employee; contract: Contract | null; run?: PayrollRun } | null>(null);
   const [periodRefreshKey, setPeriodRefreshKey] = useState(0);
   const [settlementPreviewByContract, setSettlementPreviewByContract] = useState<Record<string, Settlement>>({});
   const [settlementPreviewError, setSettlementPreviewError] = useState<string | null>(null);
@@ -4892,8 +5164,10 @@ export default function PayrollPage() {
   const [batchPaymentOpen, setBatchPaymentOpen] = useState(false);
   const [paymentModalPeriod, setPaymentModalPeriod] = useState<PayrollPeriod | null>(null);
   const [paymentModalRuns, setPaymentModalRuns] = useState<PayrollRun[]>([]);
+  const [paymentCandidates, setPaymentCandidates] = useState<PayrollPreparationCandidate[]>([]);
+  const [paymentModalError, setPaymentModalError] = useState<string | null>(null);
+  const paymentCycleRequestRef = useRef(0);
   const [paymentModalLoading, setPaymentModalLoading] = useState(false);
-  const [batchPreparing, setBatchPreparing] = useState(false);
   const [batchSelectedRunIds, setBatchSelectedRunIds] = useState<string[]>([]);
   const [batchPaymentMethod, setBatchPaymentMethod] = useState<"CASH" | "BANK_TRANSFER">("BANK_TRANSFER");
   const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
@@ -4902,12 +5176,16 @@ export default function PayrollPage() {
   const batchIdempotencyKeyRef = useRef<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     | { type: "visual-payment"; run: PayrollRun; paid: boolean }
-    | { type: "post-settlement"; run: PayrollRun; settlement: Settlement }
-    | { type: "complementary-run"; employee: Employee }
+    | { type: "complementary-run"; employee: Employee; periodId?: string }
     | null
   >(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
-  const [postingSettlementContractId, setPostingSettlementContractId] = useState<string | null>(null);
+  const { payrollContractTerminationEnabled } = useFeatureFlags();
+  const [offboarding, setOffboarding] = useState<{
+    step: OffboardingStep;
+    employee: Employee;
+    contract: Contract | null;
+  } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const pagePreviewKeyRef = useRef<string | null>(null);
   const pagePreviewRequestRef = useRef(0);
@@ -4918,13 +5196,11 @@ export default function PayrollPage() {
   );
   const selectedPeriodId = selectedPeriod?.id ?? "";
 
-  const persistedMonthlyPeriod = useMemo(() => {
-    const monthly = choosePayrollPeriod(periods, selectedYear, selectedMonth, "MONTHLY");
-    return monthly?.status === "POSTED" || monthly?.status === "CLOSED"
-      ? monthly
-      : null;
-  }, [periods, selectedMonth, selectedYear]);
-  const summaryPeriod = persistedMonthlyPeriod;
+  const monthPeriods = useMemo(
+    () => periods.filter((period) => period.year === selectedYear && period.month === selectedMonth),
+    [periods, selectedMonth, selectedYear],
+  );
+  const periodsById = useMemo(() => new Map(monthPeriods.map((period) => [period.id, period])), [monthPeriods]);
 
   useEffect(() => {
     const payload = { year: selectedYear, month: selectedMonth };
@@ -4933,7 +5209,6 @@ export default function PayrollPage() {
     const requestId = ++pagePreviewRequestRef.current;
     if (changedPeriod) {
       setPagePreviewRuns([]);
-      setPagePreviewTotals(null);
     }
     pagePreviewKeyRef.current = requestKey;
     setPagePreviewError(null);
@@ -4943,10 +5218,10 @@ export default function PayrollPage() {
         if (requestId !== pagePreviewRequestRef.current) return;
         const normalized = normalizePayrollPreviewResponse(response);
         setPagePreviewRuns(normalized.runs);
-        setPagePreviewTotals(normalized.totals);
       })
       .catch((error) => {
         if (requestId !== pagePreviewRequestRef.current) return;
+        setPagePreviewRuns([]);
         setPagePreviewError(payrollErrorMessage(error, "No se pudo calcular la vista previa de nómina."));
       })
       .finally(() => { if (requestId === pagePreviewRequestRef.current) setPagePreviewLoading(false); });
@@ -4991,14 +5266,19 @@ export default function PayrollPage() {
   const loadEmployees = useCallback(async () => {
     setEmployeesLoading(true);
     try {
-      const data = await payrollApi.listEmployees();
-      const withContracts = await Promise.all(
-        data.map(async (employee) => ({
+      const [data, archived] = await Promise.all([
+        payrollApi.listEmployees(),
+        payrollApi.listArchivedEmployees().catch(() => [] as Employee[]),
+      ]);
+      const withContracts = (list: Employee[]) => Promise.all(
+        list.map(async (employee) => ({
           ...employee,
           contracts: await payrollApi.listContracts(employee.id).catch(() => employee.contracts ?? []),
         })),
       );
-      setEmployees(withContracts);
+      const [active, archivedWithContracts] = await Promise.all([withContracts(data), withContracts(archived)]);
+      setEmployees(active);
+      setArchivedEmployees(archivedWithContracts);
     } catch (err) {
       console.error(err);
     } finally {
@@ -5011,6 +5291,8 @@ export default function PayrollPage() {
     // the monthly overview.  Refresh the source collections once, then let
     // the dependent effects reload their own data from the same revision.
     await Promise.all([loadPeriods(), loadEmployees()]);
+    // Settlement previews depend on contract dates/terms that may have just changed.
+    setSettlementPreviewByContract({});
     setPeriodRefreshKey((value) => value + 1);
   }, [loadEmployees, loadPeriods]);
 
@@ -5037,31 +5319,18 @@ export default function PayrollPage() {
     setRunsLoading(true);
     setSettlementsLoading(true);
     setError(null);
-    const periodId = selectedPeriodId;
-
     Promise.all([
-      periodId ? payrollApi.listRuns(periodId) : Promise.resolve([]),
+      Promise.all(monthPeriods.map(async (period) => {
+        const periodRuns = await payrollApi.listRuns(period.id);
+        return periodRuns.map((run) => ({ ...run, payrollPeriodId: run.payrollPeriodId ?? period.id }));
+      })),
       payrollApi.listSettlements(),
     ])
-      .then(async ([runData, settlementList]) => {
+      .then(async ([runGroups, settlementList]) => {
         if (!alive) return;
-        const runsWithPayments = await Promise.all(
-          runData.map(async (run) => ({
-            ...run,
-            payments: run.payments?.length
-              ? run.payments
-              : await payrollApi.listRunPayments(run.id).catch(() => []),
-          })),
-        );
-        if (!alive) return;
-        const periodRuns = runsWithPayments.filter((run) => !run.payrollPeriodId || run.payrollPeriodId === periodId);
-        setRuns(periodRuns);
-        setSelectedRunId((current) =>
-          current && periodRuns.some((run) => run.id === current)
-            ? current
-            : periodRuns[0]?.id ?? null,
-        );
+        setRuns(runGroups.flat());
 
+        setTerminations(settlementList.filter((item) => item.type === "REAL_TERMINATION" && item.status !== "CANCELLED"));
         const latestByEmployee = new Map<string, Settlement>();
         for (const settlement of settlementList) {
           if (!latestByEmployee.has(settlement.employeeId)) {
@@ -5097,21 +5366,25 @@ export default function PayrollPage() {
     return () => {
       alive = false;
     };
-  }, [selectedPeriodId, periodRefreshKey]);
+  }, [monthPeriods, periodRefreshKey]);
 
-  const displayPayrollRuns = useMemo(() => {
-    const persistedByEmployeeId = new Map(runs.map((run) => [run.employeeId, run]));
-    const resolved = pagePreviewRuns.map((previewRun) => persistedByEmployeeId.get(previewRun.employeeId) ?? previewRun);
-    const previewEmployeeIds = new Set(pagePreviewRuns.map((run) => run.employeeId));
-    return [...resolved, ...runs.filter((run) => !previewEmployeeIds.has(run.employeeId))];
-  }, [pagePreviewRuns, runs]);
+  const history = useMemo(() => resolveMonthlyHistory(monthPeriods, runs, pagePreviewRuns), [monthPeriods, runs, pagePreviewRuns]);
+  const displayPayrollRuns = useMemo(() => [
+    ...Array.from(history.savedByEmployee.values(), (entries) =>
+      entries.find((entry) => entry.run.id === selectedRunId)?.run ?? entries[0].run),
+    ...pagePreviewRuns.filter((run) => !history.savedByEmployee.has(run.employeeId)),
+  ], [history, pagePreviewRuns, selectedRunId]);
 
   const employeeRows = useMemo(() => {
-    const employeeIds = new Set(employees.map((employee) => employee.id));
+    const activeIds = new Set(employees.map((employee) => employee.id));
+    const people = [...employees, ...archivedEmployees.filter((employee) => !activeIds.has(employee.id))];
+    const employeeIds = new Set(people.map((employee) => employee.id));
     const runByEmployeeId = new Map(displayPayrollRuns.map((run) => [run.employeeId, run]));
-    const rows = employees.map((employee) => {
+    const rows = people.map((employee) => {
       const run = runByEmployeeId.get(employee.id);
-      const activeContract = run?.contract ?? findActiveContractForMonth(employee.contracts, selectedYear, selectedMonth);
+      const activeContract = run?.contract
+        ?? findActiveContractForMonth(employee.contracts, selectedYear, selectedMonth)
+        ?? findHistoricalContractForMonth(employee.contracts, selectedYear, selectedMonth);
       return {
         key: run?.id ?? employee.id,
         employee,
@@ -5131,7 +5404,7 @@ export default function PayrollPage() {
     }
 
     return rows;
-  }, [displayPayrollRuns, employees, selectedMonth, selectedYear]);
+  }, [archivedEmployees, displayPayrollRuns, employees, selectedMonth, selectedYear]);
 
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -5149,30 +5422,77 @@ export default function PayrollPage() {
     });
   }, [employeeRows, search]);
 
-  // ── Totales ajustados por ciclo de pago individual de cada contrato ────────
-  // MONTHLY  → factor 1.0 (100% del valor mensual del run)
-  // BIWEEKLY → factor 0.5 (50% = 15 días de un mes de 30 días)
-  const totals = useMemo(
-    () => {
-      return {
-        cost: filteredRows.reduce((acc, row) => acc + toNumber(row.run?.realEmployerCost), 0),
-        net: filteredRows.reduce((acc, row) => acc + toNumber(row.run?.netPay), 0),
-      };
-    },
-    [filteredRows],
+  // Administrative list only: these employees never enter filteredRows, so they are
+  // not part of payroll calculations or batch payments.
+  // Pending contracts from earlier periods (ended on or before this period's close).
+  // Administrative list only: never part of payroll calculations or batch payments.
+  const pendingSettlementRows = useMemo(() => {
+    const today = getBusinessDayKey(new Date());
+    const { lastDay } = monthBounds(selectedYear, selectedMonth);
+    const term = search.trim().toLowerCase();
+    const visibleIds = new Set(filteredRows.map((row) => row.employee.id));
+    return employees.flatMap((employee) => {
+      if (employee.isActive === false || visibleIds.has(employee.id)) return [];
+      const contract = employee.contracts?.find(
+        (item) => item.isActive !== false && Boolean(item.endDate) && isoDate(item.endDate) < today && isoDate(item.endDate) <= lastDay,
+      );
+      if (!contract) return [];
+      if (terminations.some((item) => item.contractId === contract.id)) return [];
+      if (term && !employeeName(employee).toLowerCase().includes(term) && !employee.documentNumber?.toLowerCase().includes(term)) return [];
+      return [{ employee, contract }];
+    });
+  }, [employees, filteredRows, search, selectedMonth, selectedYear, terminations]);
+
+  // Presentation only: classifies each period row from contract dates and definitive
+  // terminations (effective end date), never from Employee/Contract.isActive alone.
+  const classifiedRows = useMemo(() => {
+    const today = getBusinessDayKey(new Date());
+    const { firstDay, lastDay } = monthBounds(selectedYear, selectedMonth);
+    return filteredRows.map((row) => {
+      const { status, endDate } = classifyEmployeeForPeriod({
+        employeeId: row.employee.id,
+        employeeActive: row.employee.isActive !== false,
+        contract: row.contract ?? row.run?.contract ?? null,
+        terminations,
+        firstDay,
+        lastDay,
+        today,
+      });
+      // «ENDED» rows (inactivated without definitive termination) appear only in «Todos».
+      const badge: EmployeeStatusBadge | undefined =
+        status === "SETTLED" ? { label: `Liquidado · ${formatSettlementDate(endDate ?? "")}`, tone: "violet" }
+          : status === "PENDING" ? { label: `Contrato vencido · ${formatSettlementDate(endDate ?? "")}`, tone: "amber" }
+            : undefined;
+      return { ...row, status, badge };
+    });
+  }, [filteredRows, selectedMonth, selectedYear, terminations]);
+
+  const filterCounts = useMemo(() => ({
+    ALL: classifiedRows.length,
+    ACTIVE: classifiedRows.filter((row) => row.status === "ACTIVE").length,
+    PENDING: classifiedRows.filter((row) => row.status === "PENDING").length + pendingSettlementRows.length,
+    SETTLED: classifiedRows.filter((row) => row.status === "SETTLED").length,
+  }), [classifiedRows, pendingSettlementRows.length]);
+
+  const visibleRows = useMemo(
+    () => (employeeFilter === "ALL" ? classifiedRows : classifiedRows.filter((row) => row.status === employeeFilter)),
+    [classifiedRows, employeeFilter],
   );
 
-  const summaryTotals = pagePreviewTotals
-    ? { cost: toNumber(pagePreviewTotals.realEmployerCost), net: toNumber(pagePreviewTotals.netPay) }
-    : totals;
+  const hasSavedRuns = history.savedByEmployee.size > 0;
+  const summaryPeriod = history.incomplete || history.overlapsByEmployee.size > 0
+    ? undefined : history.summaryPeriod;
+  const summaryTotals = history.monthlyTotals;
 
   const selectedRun = useMemo(() => {
     if (selectedRunId) {
-      const found = filteredRows.find((row) => row.run?.id === selectedRunId);
+      const found = visibleRows.find((row) => row.run?.id === selectedRunId);
       if (found?.run) return found.run;
     }
-    return filteredRows.find((row) => row.run)?.run ?? undefined;
-  }, [filteredRows, selectedRunId]);
+    return visibleRows.find((row) => row.run)?.run ?? undefined;
+  }, [visibleRows, selectedRunId]);
+
+  const selectedRunPeriod = periodsById.get(selectedRun?.payrollPeriodId ?? "") ?? selectedPeriod;
 
   useEffect(() => {
     if (selectedRun?.id && selectedRun.id !== selectedRunId) {
@@ -5192,8 +5512,8 @@ export default function PayrollPage() {
     }
 
     const payload = {
-      endDate: settlementDefaultEndDate(selectedRun.contract, selectedPeriod, selectedYear),
-      ...(selectedPeriod ? { calculationYear: selectedPeriod.year } : {}),
+      endDate: settlementDefaultEndDate(selectedRun.contract, selectedRunPeriod, selectedYear),
+      ...(selectedRunPeriod ? { calculationYear: selectedRunPeriod.year } : {}),
     };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.endDate)) {
       setSettlementPreviewError("No se pudo determinar la fecha de liquidación contractual.");
@@ -5201,8 +5521,9 @@ export default function PayrollPage() {
     }
 
     let alive = true;
+    const controller = new AbortController();
     setSettlementPreviewError(null);
-    payrollApi.simulateSettlement(contractId, payload)
+    payrollApi.simulateSettlement(contractId, payload, controller.signal)
       .then((preview) => {
         if (!alive) return;
         if (preview) {
@@ -5218,8 +5539,9 @@ export default function PayrollPage() {
 
     return () => {
       alive = false;
+      controller.abort();
     };
-  }, [selectedRun, runsLoading, settlementsLoading, settlements, settlementPreviewByContract, selectedPeriod, selectedYear]);
+  }, [selectedRun, runsLoading, settlementsLoading, settlements, settlementPreviewByContract, selectedRunPeriod, selectedYear]);
 
   const refreshRunPayments = useCallback(async (runId: string) => {
     const payments = await payrollApi.listRunPayments(runId);
@@ -5293,16 +5615,6 @@ export default function PayrollPage() {
     setConfirmAction({ type: "visual-payment", run, paid });
   }, []);
 
-  const handleLiquidateContractPrompt = useCallback((run: PayrollRun, settlement: Settlement) => {
-    const existingSettlement = settlements[run.employeeId];
-    if (existingSettlement && !existingSettlement.preview) {
-      toast.error("Este contrato ya tiene una liquidacion registrada.");
-      return;
-    }
-    setConfirmAction({ type: "post-settlement", run, settlement });
-  }, [settlements]);
-
-
   const handleSettlementPreview = useCallback((settlement: Settlement) => {
     if (settlement.preview) {
       setSettlementPreviewByContract((current) => ({
@@ -5321,72 +5633,59 @@ export default function PayrollPage() {
     await refreshPayrollData();
   }, [refreshPayrollData]);
 
-  const handleInactivateContract = useCallback((contract: Contract) => {
-    toast((t) => (
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-slate-900">¿Inactivar este contrato?</p>
-        <p className="text-xs text-slate-500">El contrato dejará de estar activo. El historial se conservará.</p>
-        <div className="flex gap-2 mt-1">
-          <button onClick={() => toast.dismiss(t.id)} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200">Cancelar</button>
-          <button onClick={async () => {
-            toast.dismiss(t.id);
-            try {
-              await payrollApi.deleteContract(contract.id);
-              toast.success("Contrato inactivado");
-              await refreshPeople();
-            } catch (err) {
-              toast.error(payrollErrorMessage(err, "No se pudo inactivar el contrato."), { duration: 4000 });
+  const handleEmployeeAction = useCallback((
+    action: EmployeeMenuAction,
+    employee: Employee,
+    contract: Contract | null,
+    run?: PayrollRun,
+  ) => {
+    if (action === "edit") {
+      setEditorTarget({ employee, contract, run });
+      setEditorSheetOpen(true);
+      if ((!run || run.preview) && employee.isActive !== false && contract && contract.isActive !== false) {
+        void payrollApi.ensureEmployeeRuns(employee.id, { year: selectedYear, month: selectedMonth })
+          .then(async (result) => {
+            if (result.error) toast.error(result.error);
+            for (const item of result.pending) toast(`${payrollGenerationLabel(item)}: ${item.reason}`);
+            const first = result.created[0];
+            if (!first) return;
+            await refreshPayrollData();
+            const created = (await payrollApi.listRuns(first.payrollPeriodId)).find((item) => item.employeeId === employee.id);
+            if (created) {
+              setEditorTarget((current) => current?.employee.id === employee.id ? { employee, contract, run: { ...created, payrollPeriodId: first.payrollPeriodId } } : current);
             }
-          }} className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-100">Inactivar contrato</button>
-        </div>
-      </div>
-    ), { duration: 3000 });
+          })
+          .catch((err) => toast.error(payrollErrorMessage(err, "No se pudo generar la nómina del empleado.")));
+      }
+      return;
+    }
+    setOffboarding({ step: action === "offboard" ? "choose" : action, employee, contract });
+  }, [refreshPayrollData, selectedMonth, selectedYear]);
+
+  const finishOffboarding = useCallback(() => {
+    setOffboarding(null);
+    void refreshPeople();
   }, [refreshPeople]);
 
-  const handleInactivateEmployee = useCallback((employee: Employee) => {
-    toast((t) => (
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-slate-900">¿Inactivar este empleado?</p>
-        <p className="text-xs text-slate-500">El empleado dejará de aparecer como activo. No se eliminará su historial.</p>
-        <div className="flex gap-2 mt-1">
-          <button onClick={() => toast.dismiss(t.id)} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200">Cancelar</button>
-          <button onClick={async () => {
-            toast.dismiss(t.id);
-            try {
-              await payrollApi.deleteEmployee(employee.id);
-              toast.success("Empleado inactivado");
-              await refreshPeople();
-            } catch (err) {
-              toast.error(payrollErrorMessage(err, "No se pudo inactivar el empleado."), { duration: 4000 });
-            }
-          }} className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-100">Inactivar empleado</button>
-        </div>
-      </div>
-    ), { duration: 3000 });
-  }, [refreshPeople]);
-
-  const handleHardDeleteEmployee = useCallback((employee: Employee) => {
-    toast((t) => (
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-slate-900">¿Eliminar este empleado?</p>
-        <p className="text-xs text-slate-500">Solo funciona si no tiene historial. Acción irreversible.</p>
-        <div className="flex gap-2 mt-1">
-          <button onClick={() => toast.dismiss(t.id)} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200">Cancelar</button>
-          <button onClick={async () => {
-            toast.dismiss(t.id);
-            try {
-              await payrollApi.hardDeleteEmployee(employee.id);
-              toast.success("Empleado eliminado");
-              await refreshPeople();
-            } catch (err) {
-              toast.error(payrollErrorMessage(err, "No se pudo eliminar definitivamente."), { duration: 4000 });
-            }
-          }} className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-100">Eliminar empleado</button>
-        </div>
-      </div>
-    ), { duration: 3000 });
-  }, [refreshPeople]);
-
+  // refreshPayrollData reloads employees before the preview: without this purge, the stale
+  // preview run re-adds the deleted employee as an orphan row whose panels query its contract.
+  const finishEmployeeDeletion = useCallback((employeeId: string) => {
+    setEmployees((current) => current.filter((employee) => employee.id !== employeeId));
+    setPagePreviewRuns((current) => current.filter((run) => run.employeeId !== employeeId));
+    setRuns((current) => current.filter((run) => run.employeeId !== employeeId));
+    setPaymentModalRuns((current) => current.filter((run) => run.employeeId !== employeeId));
+    setPaymentCandidates((current) => current.filter((candidate) => candidate.employeeId !== employeeId));
+    setEditorTarget((current) => (current?.employee.id === employeeId ? null : current));
+    setSettlements((current) => {
+      const next = { ...current };
+      delete next[employeeId];
+      return next;
+    });
+    setSettlementPreviewByContract((current) =>
+      Object.fromEntries(Object.entries(current).filter(([, settlement]) => settlement.employeeId !== employeeId)),
+    );
+    finishOffboarding();
+  }, [finishOffboarding]);
 
   const handleCreateOrSelectPeriod = async (
     year: number,
@@ -5451,13 +5750,14 @@ export default function PayrollPage() {
     setConfirmLoading(true);
     try {
       if (confirmAction.type === "complementary-run") {
-        if (!selectedPeriodId) {
+        const targetPeriodId = confirmAction.periodId ?? selectedPeriodId;
+        if (!targetPeriodId) {
           toast.error("Selecciona un periodo.");
           setConfirmAction(null);
           return;
         }
         const run = await payrollApi.createComplementaryRun(
-          selectedPeriodId,
+          targetPeriodId,
           confirmAction.employee.id,
           { reason: "Empleado cargado después de liquidar período" },
         );
@@ -5466,53 +5766,17 @@ export default function PayrollPage() {
         ));
         await refreshPayrollData();
         setSelectedRunId(run.id);
+        if (batchPaymentOpen) await resolvePaymentModalCycle(activeCycle);
         toast.success("Nómina complementaria generada.");
         setConfirmAction(null);
         return;
       }
 
-      const { run, settlement } = confirmAction;
-      const existingSettlement = settlements[run.employeeId];
-      if (existingSettlement && !existingSettlement.preview) {
-        toast.error("Este contrato ya tiene una liquidacion registrada.");
-        setConfirmAction(null);
-        return;
-      }
-
-      const contractId = run.contractId ?? run.contract?.id;
-      if (!contractId) {
-        toast.error("No se encontro contrato para liquidar.");
-        setConfirmAction(null);
-        return;
-      }
-
-      setPostingSettlementContractId(contractId);
-      const salaryConceptsAmount = numberValue(
-        settlement.usedParameters?.salaryConceptsAmount as string | number | null | undefined,
-      );
-      const posted = await payrollApi.createSettlement(contractId, {
-        endDate: settlement.requestedEndDate ?? settlement.endDate ?? settlementDefaultEndDate(run.contract, selectedPeriod),
-        calculationYear: settlement.calculationYear ?? selectedPeriod?.year,
-        ...(salaryConceptsAmount > 0 ? { salaryConceptsAmount } : {}),
-      });
-      setSettlements((current) => ({
-        ...current,
-        [posted.employeeId]: posted,
-      }));
-      setSettlementPreviewByContract((current) => {
-        const next = { ...current };
-        delete next[contractId];
-        return next;
-      });
-      await refreshPeople();
-      toast.success("Contrato liquidado.");
-      setConfirmAction(null);
     } catch (err) {
-      const message = err instanceof AppApiError ? err.message : "No se pudo completar la liquidacion.";
+      const message = err instanceof AppApiError ? err.message : "No se pudo completar la operacion.";
       toast.error(message);
     } finally {
       setConfirmLoading(false);
-      setPostingSettlementContractId(null);
     }
   };
 
@@ -5526,7 +5790,7 @@ export default function PayrollPage() {
     !pagePreviewLoading,
   );
   const hasNoApplicableEmployees = !employeesLoading && employees.length === 0;
-  const hasPersistedRuns = runs.length > 0;
+  const hasPersistedRuns = runs.some((run) => run.payrollPeriodId === selectedPeriodId);
   const hasPayrollRows = filteredRows.some((row) => Boolean(row.run));
   const periodAlreadyPosted = hasLoadedPayrollData
     && hasPersistedRuns
@@ -5554,7 +5818,7 @@ export default function PayrollPage() {
               ? "No elegible"
               : null;
     return { run, payment, eligible: !reason, reason };
-  }), [paymentModalRuns]);
+  }), [paymentModalRuns, paymentModalPeriod]);
   const batchEligibleRows = useMemo(() => batchRows.filter((row) => row.eligible), [batchRows]);
   const batchSelectedRows = useMemo(
     () => batchEligibleRows.filter((row) => batchSelectedRunIds.includes(row.run.id)),
@@ -5564,78 +5828,58 @@ export default function PayrollPage() {
     () => batchSelectedRows.reduce((total, row) => total + toNumber(row.run.netPay), 0),
     [batchSelectedRows],
   );
+  // Only real impediments remain visible; eligible missing runs are generated on load.
+  const blockedPaymentCandidates = paymentCandidates.filter((candidate) => !candidate.payrollRunId && candidate.blockedReason);
   const resolvePaymentModalCycle = useCallback(async (cycle: ActivePayrollCycle) => {
+    const requestId = ++paymentCycleRequestRef.current;
     batchIdempotencyKeyRef.current = null;
     setActiveCycle(cycle);
     setPaymentModalLoading(true);
+    setPaymentModalError(null);
     setPaymentModalPeriod(null);
     setPaymentModalRuns([]);
+    setPaymentCandidates([]);
     setBatchSelectedRunIds([]);
     try {
-      const availablePeriods = await payrollApi.findPeriods(selectedYear, selectedMonth);
-      const target = choosePayrollPeriod(
-        availablePeriods,
-        selectedYear,
-        selectedMonth,
-        cycle.paymentCycle,
-        cycle.installmentNumber ?? undefined,
-      ) ?? null;
-      const loadedRuns = target && target.status !== "OPEN"
-        ? await payrollApi.listRuns(target.id)
-        : normalizePayrollPreviewResponse(await payrollApi.previewPayroll({
-            year: selectedYear,
-            month: selectedMonth,
-            paymentCycle: cycle.paymentCycle,
-            installmentNumber: cycle.installmentNumber,
-          })).runs;
+      const load = () => Promise.all([
+        payrollApi.findPeriods(selectedYear, selectedMonth),
+        payrollApi.listPreparationCandidates({ year: selectedYear, month: selectedMonth, ...cycle }),
+      ]);
+      let [availablePeriods, result] = await load();
+      let target = choosePayrollPeriod(availablePeriods, selectedYear, selectedMonth,
+        cycle.paymentCycle, cycle.installmentNumber ?? undefined) ?? null;
+      // Calculation only (existing idempotent preparation): never posts or pays.
+      if (result.candidates.some((candidate) => !candidate.payrollRunId && candidate.eligible)
+        && (!target || target.status === "OPEN" || target.status === "CALCULATED")) {
+        await payrollApi.preparePeriod({ year: selectedYear, month: selectedMonth, ...cycle,
+          idempotencyKey: createIdempotencyKey("payroll-prepare") });
+        [availablePeriods, result] = await load();
+        target = choosePayrollPeriod(availablePeriods, selectedYear, selectedMonth,
+          cycle.paymentCycle, cycle.installmentNumber ?? undefined) ?? null;
+        void refreshPayrollData();
+      }
+      const loadedRuns = target ? await payrollApi.listRuns(target.id) : [];
+      if (requestId !== paymentCycleRequestRef.current) return;
       setPaymentModalPeriod(target);
       setPaymentModalRuns(loadedRuns);
-      setBatchSelectedRunIds(
-        loadedRuns
-          .filter((run) => {
-            if (target?.status !== "POSTED") return true;
-            return (run.payments ?? []).some(
-              (payment) => payment.type === "SALARY_PAYMENT" && payment.status === "PENDING",
-            );
-          })
-          .map((run) => run.id),
-      );
+      setPaymentCandidates(result.candidates);
+      setBatchSelectedRunIds(loadedRuns.filter((run) => target?.status !== "CLOSED" &&
+        (target?.status !== "POSTED" || (run.payments ?? []).some((payment) =>
+          payment.type === "SALARY_PAYMENT" && payment.status === "PENDING"))).map((run) => run.id));
     } catch (err) {
-      toast.error(payrollErrorMessage(err, "No se pudieron cargar los empleados del ciclo."));
+      if (requestId !== paymentCycleRequestRef.current) return;
+      const message = payrollErrorMessage(err, "No se pudieron cargar los empleados del ciclo.");
+      setPaymentModalError(message);
+      toast.error(message);
     } finally {
-      setPaymentModalLoading(false);
+      if (requestId === paymentCycleRequestRef.current) setPaymentModalLoading(false);
     }
-  }, [selectedMonth, selectedYear]);
+  }, [refreshPayrollData, selectedMonth, selectedYear]);
 
   const openBatchPayment = useCallback(() => {
     setBatchPaymentOpen(true);
     void resolvePaymentModalCycle(MONTHLY_PAYROLL_CYCLE);
   }, [resolvePaymentModalCycle]);
-
-  const preparePaymentCycle = useCallback(async () => {
-    if (batchPreparing) return;
-    setBatchPreparing(true);
-    try {
-      let period = paymentModalPeriod;
-      if (!period) {
-        period = await handleCreateOrSelectPeriod(
-          selectedYear,
-          selectedMonth,
-          activeCycle.paymentCycle,
-          activeCycle.installmentNumber ?? undefined,
-        ) ?? null;
-      }
-      if (!period) return;
-      if (period.status === "OPEN") await payrollApi.calculatePeriod(period.id);
-      await refreshPayrollData();
-      await resolvePaymentModalCycle(activeCycle);
-      toast.success("Nómina preparada. Ya puedes revisar y seleccionar los pagos.");
-    } catch (err) {
-      toast.error(payrollErrorMessage(err, "No se pudo preparar la nómina."));
-    } finally {
-      setBatchPreparing(false);
-    }
-  }, [activeCycle, batchPreparing, paymentModalPeriod, refreshPayrollData, resolvePaymentModalCycle, selectedMonth, selectedYear]);
 
   const submitBatchPayment = useCallback(async () => {
     if (!batchSelectedRows.length || batchSubmittingRef.current) return;
@@ -5725,7 +5969,8 @@ export default function PayrollPage() {
                     totalNet={summaryTotals.net}
                     year={selectedYear}
                     month={selectedMonth}
-                    hasApplicableEmployees={filteredRows.length > 0}
+                    hasApplicableEmployees={hasSavedRuns || pagePreviewRuns.length > 0}
+                    statusLabel={pagePreviewError ? "Vista previa no disponible" : undefined}
                   />
                 )}
                 {selectedPeriod && !isPeriodicPayrollEnabled(selectedPeriod) && (
@@ -5738,9 +5983,8 @@ export default function PayrollPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base font-medium text-slate-900">Planilla de pagos</h2>
-                      <p className="text-xs text-slate-500">{filteredRows.length} empleados activos</p>
                     </div>
-                    <button type="button" onClick={openBatchPayment} disabled={filteredRows.length === 0} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#0fb18f] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#0d987b] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500">
+                    <button type="button" onClick={openBatchPayment} disabled={!employeeRows.some((row) => row.contract || row.run)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#0fb18f] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#0d987b] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500">
                       <Wallet className="h-3.5 w-3.5" />
                       Pagar nómina
                     </button>
@@ -5778,38 +6022,51 @@ export default function PayrollPage() {
                 </div>
               )}
 
-              <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto space-y-2.5 px-1 -mx-1 pb-44 lg:pb-[150px]">
+              {!isPayrollLoading && !error && filteredRows.length > 0 && visibleRows.length === 0 &&
+                !(employeeFilter === "PENDING" && pendingSettlementRows.length > 0) && (
+                <p className="shrink-0 rounded-2xl bg-slate-50 px-4 py-3 text-center text-xs font-medium text-slate-500">
+                  No hay empleados en este filtro para {monthNames[selectedMonth - 1].toLowerCase()} de {selectedYear}.
+                </p>
+              )}
+
+              <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto space-y-2.5 px-1 -mx-1 pb-52 lg:pb-[190px]">
                 {!isPayrollLoading &&
                   !error &&
-                  filteredRows.map((row) => {
+                  visibleRows.map((row) => {
                     if (!row.run) {
+                      const archivedContract = row.contract?.isActive === false;
                       return (
                         <EmployeeStandaloneCard
                           key={row.key}
                           employee={row.employee}
                           contract={row.contract}
                           selectedPeriod={selectedPeriod}
+                          badge={row.badge}
                           complementaryAvailable={Boolean(
-                            row.contract &&
-                            (selectedPeriod?.status === "POSTED" || selectedPeriod?.status === "CLOSED")
+                            row.contract && !archivedContract &&
+                            selectedPeriod?.status === "POSTED"
                           )}
                           fallbackReason={
-                            pagePreviewLoading ? "PREVIEW_LOADING"
-                              : pagePreviewError ? "PREVIEW_ERROR"
-                                : row.contract ? "NOT_APPLICABLE"
-                                  : "NO_CONTRACT"
+                            archivedContract ? "ARCHIVED_NO_RUN"
+                              : pagePreviewLoading ? "PREVIEW_LOADING"
+                                : pagePreviewError ? "PREVIEW_ERROR"
+                                  : row.contract ? "NOT_APPLICABLE"
+                                    : "NO_CONTRACT"
                           }
                           onComplementaryRun={(employee) => setConfirmAction({ type: "complementary-run", employee })}
+                          onEmployeeAction={(action) => handleEmployeeAction(action, row.employee, row.contract ?? null)}
                         />
                       );
                     }
 
                     const run = row.run;
-                    // Factor individual según el ciclo de pago del contrato
+                    const runPeriod = periodsById.get(run.payrollPeriodId ?? "") ?? selectedPeriod;
                     return (
+                      <div key={run.employeeId}>
                       <EmployeeCarousel
-                        key={row.key}
+                        key={run.id}
                         run={run}
+                        badge={row.badge}
                         settlement={settlements[run.employeeId] ?? settlementPreviewByContract[run.contractId]}
                         expanded={expandedRunId === run.id}
                         selected={selectedRun?.id === run.id}
@@ -5819,20 +6076,21 @@ export default function PayrollPage() {
                           setExpandedRunId((current) => (current === run.id ? null : run.id));
                         }}
                         onTogglePayment={togglePayment}
-                        selectedPeriod={selectedPeriod}
+                        selectedPeriod={runPeriod}
                         visualPaid={visualPaidRuns[run.id]}
                         onToggleVisualPaid={handleToggleVisualPayment}
-                        onLiquidateContract={handleLiquidateContractPrompt}
                         contractLiquidated={Boolean(settlements[run.employeeId] && !settlements[run.employeeId].preview)}
-                        settlementPosting={postingSettlementContractId === run.contractId}
-                        onOpenEditor={(selectedRun) => {
+                        onEmployeeAction={(action, selectedRun) => {
                           setSelectedRunId(selectedRun.id);
-                          setEditorRun(selectedRun);
-                          setEditorSheetOpen(true);
+                          handleEmployeeAction(action, selectedRun.employee, selectedRun.contract ?? null, selectedRun);
                         }}
                       />
+                      </div>
                     );
                   })}
+                {!isPayrollLoading && !error && employeeFilter === "PENDING" && pendingSettlementRows.length > 0 && (
+                  <PendingSettlementSection rows={pendingSettlementRows} onEmployeeAction={handleEmployeeAction} />
+                )}
                 {settlementPreviewError && <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"><p className="font-medium">Liquidación año vigente</p><p className="mt-1 text-xs">{settlementPreviewError}</p></section>}
               </div>
             </div>
@@ -5842,10 +6100,8 @@ export default function PayrollPage() {
             run={!isPayrollLoading ? selectedRun : undefined}
             settlement={!isPayrollLoading && selectedRun ? (settlements[selectedRun.employeeId] ?? settlementPreviewByContract[selectedRun.contractId]) : undefined}
             onTogglePayment={togglePayment}
-            selectedPeriod={selectedPeriod}
-            onLiquidateContract={handleLiquidateContractPrompt}
+            selectedPeriod={selectedRunPeriod}
             contractLiquidated={!isPayrollLoading && selectedRun ? Boolean(settlements[selectedRun.employeeId] && !settlements[selectedRun.employeeId].preview) : false}
-            settlementPosting={!isPayrollLoading && selectedRun ? postingSettlementContractId === selectedRun.contractId : false}
           />
         </main>
 
@@ -5858,6 +6114,9 @@ export default function PayrollPage() {
             setQuickSheetMode(null);
             setQuickInitialEmployee(null);
           }}
+          filter={employeeFilter}
+          filterCounts={isPayrollLoading ? undefined : filterCounts}
+          onFilterChange={setEmployeeFilter}
         />
 
         {notice && (
@@ -5889,11 +6148,13 @@ export default function PayrollPage() {
           open={editorSheetOpen}
           onClose={() => {
             setEditorSheetOpen(false);
-            setEditorRun(null);
+            setEditorTarget(null);
           }}
-          run={editorRun}
+          run={editorTarget?.run}
+          employee={editorTarget?.employee}
+          contract={editorTarget?.contract}
           arlRisks={arlRisks}
-          selectedPeriod={selectedPeriod}
+          selectedPeriod={periodsById.get(editorTarget?.run?.payrollPeriodId ?? "") ?? selectedPeriod}
           onChanged={() => {
             void refreshPayrollData();
           }}
@@ -5901,9 +6162,6 @@ export default function PayrollPage() {
             setQuickInitialEmployee(employee);
             setQuickSheetMode("createContractForEmployee");
           }}
-          onInactivateContract={handleInactivateContract}
-          onInactivateEmployee={handleInactivateEmployee}
-          onHardDeleteEmployee={handleHardDeleteEmployee}
         />
         <PayrollQuickEmployeeSheet
           open={quickSheetMode !== null}
@@ -5930,13 +6188,39 @@ export default function PayrollPage() {
           onChanged={() => { void refreshPayrollData(); }}
         />
 
-        <SettlementSimulationSheet
-          open={settlementSheetOpen}
-          onClose={() => setSettlementSheetOpen(false)}
-          employees={employees}
-          selectedPeriod={selectedPeriod}
-          onFinished={handleSettlementPreview}
-        />
+        {offboarding?.step === "choose" && (
+          <EmployeeOffboardingSheet
+            employee={offboarding.employee}
+            contract={offboarding.contract}
+            onClose={() => setOffboarding(null)}
+            onChoose={(step) => setOffboarding((current) => (current ? { ...current, step } : current))}
+          />
+        )}
+        {offboarding?.step === "terminate" && (
+          <ContractTerminationSheet
+            key={offboarding.employee.id}
+            employee={offboarding.employee}
+            contract={offboarding.contract}
+            terminationEnabled={payrollContractTerminationEnabled}
+            onClose={() => setOffboarding(null)}
+            onTerminated={finishOffboarding}
+          />
+        )}
+        {offboarding?.step === "delete" && (
+          <DeleteEmployeeRecordSheet
+            key={offboarding.employee.id}
+            employee={offboarding.employee}
+            onClose={() => setOffboarding(null)}
+            onDeleted={() => finishEmployeeDeletion(offboarding.employee.id)}
+          />
+        )}
+        {offboarding?.step === "history" && (
+          <EmployeeHistorySheet
+            key={offboarding.employee.id}
+            employee={offboarding.employee}
+            onClose={() => setOffboarding(null)}
+          />
+        )}
         <SheetShell
           open={batchPaymentOpen}
           onClose={() => {
@@ -5947,10 +6231,8 @@ export default function PayrollPage() {
           }}
           title="Pagar nómina"
           subtitle={`${monthNames[selectedMonth - 1]} ${selectedYear} · ${activePayrollCycleLabel(activeCycle)}`}
-          footer={paymentModalLoading ? null : (!paymentModalPeriod || paymentModalPeriod.status === "OPEN")
-            ? <button type="button" onClick={preparePaymentCycle} disabled={batchPreparing || paymentModalRuns.length === 0} className="w-full rounded-2xl bg-[#0B3F64] px-4 py-3 text-sm font-semibold text-white disabled:bg-slate-200 disabled:text-slate-500">{batchPreparing ? "Preparando…" : "Preparar nómina"}</button>
-            : paymentModalRuns.length > 0
-              ? <button type="button" onClick={() => setBatchConfirmOpen(true)} disabled={!batchSelectedRows.length || batchSubmitting || paymentModalPeriod.status === "CLOSED"} className="flex w-full items-center justify-between rounded-2xl bg-[#0B3F64] px-4 py-3 text-sm font-semibold text-white disabled:bg-slate-200 disabled:text-slate-500"><span>{batchSelectedRows.length} empleado{batchSelectedRows.length === 1 ? "" : "s"} · {money(batchSelectedTotal)}</span><ChevronRight className="h-5 w-5" /></button>
+          footer={paymentModalLoading || paymentModalError ? null : paymentModalRuns.length > 0
+              ? <button type="button" onClick={() => setBatchConfirmOpen(true)} disabled={!batchSelectedRows.length || batchSubmitting || !paymentModalPeriod || paymentModalPeriod.status === "CLOSED"} className="flex w-full items-center justify-between rounded-2xl bg-[#0B3F64] px-4 py-3 text-sm font-semibold text-white disabled:bg-slate-200 disabled:text-slate-500"><span>{batchSelectedRows.length} empleado{batchSelectedRows.length === 1 ? "" : "s"} · {money(batchSelectedTotal)}</span><ChevronRight className="h-5 w-5" /></button>
               : null}
         >
           <div className="space-y-4 pt-4">
@@ -5961,13 +6243,23 @@ export default function PayrollPage() {
                 { label: "Segunda quincena", paymentCycle: "BIWEEKLY", installmentNumber: 2 },
               ] as const).map((cycle) => {
                 const active = activeCycle.paymentCycle === cycle.paymentCycle && activeCycle.installmentNumber === cycle.installmentNumber;
-                return <button key={cycle.label} type="button" aria-pressed={active} disabled={paymentModalLoading || batchPreparing || batchSubmitting} onClick={() => void resolvePaymentModalCycle({ paymentCycle: cycle.paymentCycle, installmentNumber: cycle.installmentNumber })} className={cn("rounded-lg px-1 py-2 transition disabled:opacity-50", active ? "bg-white text-[#0B3F64] shadow-sm" : "text-slate-500")}>{cycle.label}</button>;
+                return <button key={cycle.label} type="button" aria-pressed={active} disabled={paymentModalLoading || batchSubmitting} onClick={() => void resolvePaymentModalCycle({ paymentCycle: cycle.paymentCycle, installmentNumber: cycle.installmentNumber })} className={cn("rounded-lg px-1 py-2 transition disabled:opacity-50", active ? "bg-white text-[#0B3F64] shadow-sm" : "text-slate-500")}>{cycle.label}</button>;
               })}
             </div>
-            {paymentModalPeriod?.status === "CALCULATED" && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">La liquidación será confirmada antes de registrar los pagos seleccionados.</p>}
             {paymentModalPeriod?.status === "POSTED" && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">Liquidación confirmada. Selecciona los empleados pendientes de pago.</p>}
             {paymentModalLoading && <p className="py-6 text-center text-xs text-slate-500">Cargando empleados…</p>}
-            {!paymentModalLoading && paymentModalRuns.length === 0 && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"><p>No hay empleados aplicables para este ciclo.</p></div>}
+            {!paymentModalLoading && !paymentModalError && paymentModalRuns.length === 0 && blockedPaymentCandidates.length === 0 && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"><p>No hay empleados aplicables para este ciclo.</p></div>}
+            {paymentModalError && <p role="alert" className="text-sm text-rose-700">{paymentModalError}</p>}
+            {!paymentModalLoading && blockedPaymentCandidates.map((candidate) => (
+              <div key={candidate.employeeId} className="rounded-xl border border-slate-200 p-3 text-sm">
+                <p className="font-semibold">{candidate.firstName} {candidate.lastName}</p>
+                <p className="mt-1 text-xs text-slate-600">{candidate.blockedReason}</p>
+                {candidate.canComplement && paymentModalPeriod && <button type="button" className="mt-2 text-xs font-semibold text-[#0B3F64] underline" onClick={() => {
+                  const employee = employees.find((item) => item.id === candidate.employeeId);
+                  if (employee) setConfirmAction({ type: "complementary-run", employee, periodId: paymentModalPeriod.id });
+                }}>Generar complementaria</button>}
+              </div>
+            ))}
             {paymentModalRuns.length > 0 && <>
               <div className="flex items-center justify-between text-xs text-slate-600"><span>{batchSelectedRows.length} seleccionados / {batchEligibleRows.length} pagables</span><button type="button" onClick={() => { batchIdempotencyKeyRef.current = null; setBatchSelectedRunIds(batchSelectedRows.length === batchEligibleRows.length ? [] : batchEligibleRows.map((row) => row.run.id)); }} className="font-semibold text-[#0B3F64]">{batchSelectedRows.length === batchEligibleRows.length ? "Limpiar" : "Seleccionar todos"}</button></div>
               <div className="max-h-64 space-y-2 overflow-y-auto">
@@ -6032,7 +6324,7 @@ export default function PayrollPage() {
             confirmAction?.type === "visual-payment"
               ? (confirmAction.paid ? "Marcar esta nomina como pagada?" : "Marcar esta nomina como pendiente?")
               : confirmAction?.type === "complementary-run"
-                  ? "¿Pagar nómina complementaria?"
+                  ? "¿Generar nómina complementaria?"
                   : "Pagar este contrato?"
           }
           description={

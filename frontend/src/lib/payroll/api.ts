@@ -80,12 +80,14 @@ export type PayrollRunUsedParameters = Record<string, unknown> & {
 
 export type PayrollRun = {
   id: string;
+  workedDays?: number;
   payrollPeriodId?: string;
   postedAt?: string | null;
   employeeId: string;
   contractId: string;
   employee: Employee;
   contract?: Contract | null;
+  baseSalary?: MoneyLike;
   salaryEarned: MoneyLike;
   transportAllowance: MoneyLike;
   connectivityAllowance?: MoneyLike;
@@ -116,6 +118,7 @@ export type PayrollRun = {
   usedParameters?: PayrollRunUsedParameters;
   payments?: PayrollPayment[];
   preview?: boolean;
+  estimatedSegments?: { slot: "Q1" | "Q2"; netPay: MoneyLike; realEmployerCost: MoneyLike }[];
   warnings?: string[];
 };
 
@@ -167,6 +170,13 @@ export type PreparedPayrollPeriod = {
   runs: PayrollPaymentCandidate[];
 };
 
+/** Runs calculated automatically for an employee; never posted or paid. */
+export type PayrollGenerationResult = {
+  created: Array<{ runId: string; payrollPeriodId: string; year: number; month: number; paymentCycle: "MONTHLY" | "BIWEEKLY"; installmentNumber: number | null }>;
+  pending: Array<{ year: number; month: number; paymentCycle: "MONTHLY" | "BIWEEKLY"; installmentNumber: number | null; reason: string }>;
+  error: string | null;
+};
+
 export type PayrollPreparationCandidate = {
   employeeId: string;
   contractId: string;
@@ -175,6 +185,8 @@ export type PayrollPreparationCandidate = {
   identification?: string | null;
   position?: string | null;
   monthlySalary: MoneyLike;
+  payrollRunId?: string | null;
+  canComplement?: boolean;
   eligible: boolean;
   blockedReason?: string | null;
 };
@@ -189,6 +201,8 @@ export type PayrollPreparationCandidatesResult = {
 
 export type Settlement = {
   id: string;
+  /** Simulation only: why the definitive confirmation would be rejected. */
+  confirmationBlocker?: { code: string; message: string } | null;
   employeeId: string;
   contractId: string;
   startDate: string;
@@ -239,6 +253,30 @@ export type Settlement = {
   lines?: Array<{ code: string; name: string; amount: MoneyLike }>;
   usedParameters?: Record<string, unknown>;
   preview?: boolean;
+  type?: "REAL_TERMINATION" | "SIMULATION_TO_DATE" | string;
+  status?: "DRAFT" | "CALCULATED" | "POSTED" | "CANCELLED" | string;
+  postedAt?: string | null;
+  terminationReason?: PayrollTerminationReason | null;
+  terminationNote?: string | null;
+  employee?: Pick<Employee, "id" | "firstName" | "lastName" | "documentNumber" | "position">;
+  contract?: Pick<Contract, "id" | "startDate" | "endDate" | "isActive">;
+};
+
+/** Informative only: never changes settlement amounts or concepts. */
+export type PayrollTerminationReason =
+  | "CONTRACT_EXPIRATION"
+  | "VOLUNTARY_RESIGNATION"
+  | "EMPLOYER_TERMINATION"
+  | "MUTUAL_AGREEMENT"
+  | "OTHER";
+
+export type EmployeeDeletionCheck = {
+  employeeId: string;
+  contractsCount: number;
+  canDelete: boolean;
+  /** Untouched automatic payroll drafts removed together with the employee. */
+  draftPayrollRuns?: number;
+  checks: Array<{ code: string; label: string; count: number }>;
 };
 
 export type PayrollBenefitPayment = {
@@ -347,6 +385,8 @@ export type CreateSettlementPayload = {
   endDate: string;
   calculationYear?: number;
   salaryConceptsAmount?: number;
+  terminationReason: PayrollTerminationReason;
+  terminationNote?: string;
 };
 
 export type UpdatePayrollPaymentStatusPayload = {
@@ -405,6 +445,8 @@ async function payrollRequest<T>(
     }
     return response;
   } catch (error) {
+    // A request cancelled by its caller (e.g. the employee was deleted) is not a failure.
+    if (options.signal?.aborted) throw error;
     if (shouldLogPayroll) {
       const appError = error instanceof AppApiError ? error : null;
       const detailsMessage = Array.isArray(appError?.details?.message)
@@ -473,6 +515,10 @@ export const payrollApi = {
   listEmployees() {
     return payrollRequest<Employee[]>("/payroll/employees?isActive=true");
   },
+  // History display only: archived employees must never feed new payroll actions.
+  listArchivedEmployees() {
+    return payrollRequest<Employee[]>("/payroll/employees?isActive=false");
+  },
   getEmployee(employeeId: string) {
     return payrollRequest<Employee>(`/payroll/employees/${employeeId}`);
   },
@@ -493,13 +539,22 @@ export const payrollApi = {
       method: "DELETE",
     });
   },
+  getEmployeeDeletionCheck(employeeId: string) {
+    return payrollRequest<EmployeeDeletionCheck>(`/payroll/employees/${employeeId}/deletion-check`);
+  },
   hardDeleteEmployee(employeeId: string) {
     return payrollRequest<{ ok: boolean }>(`/payroll/employees/${employeeId}/hard`, {
       method: "DELETE",
     });
   },
   createContract(employeeId: string, payload: CreateContractPayload) {
-    return payrollRequest<Contract>(`/payroll/employees/${employeeId}/contracts`, {
+    return payrollRequest<Contract & { payrollGeneration?: PayrollGenerationResult }>(`/payroll/employees/${employeeId}/contracts`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  ensureEmployeeRuns(employeeId: string, payload: { year: number; month: number }) {
+    return payrollRequest<PayrollGenerationResult>(`/payroll/employees/${employeeId}/payroll-runs/ensure`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
@@ -508,7 +563,7 @@ export const payrollApi = {
     return payrollRequest<Contract[]>(`/payroll/employees/${employeeId}/contracts`);
   },
   updateContract(contractId: string, payload: UpdateContractPayload) {
-    return payrollRequest<Contract>(`/payroll/contracts/${contractId}`, {
+    return payrollRequest<Contract & { payrollGeneration?: PayrollGenerationResult }>(`/payroll/contracts/${contractId}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
@@ -670,16 +725,18 @@ export const payrollApi = {
       body: JSON.stringify({ status }),
     });
   },
-  listSettlements() {
-    return payrollRequest<Settlement[]>("/payroll/settlements");
+  listSettlements(query: { employeeId?: string } = {}) {
+    const qs = query.employeeId ? `?employeeId=${encodeURIComponent(query.employeeId)}` : "";
+    return payrollRequest<Settlement[]>(`/payroll/settlements${qs}`);
   },
   getSettlement(id: string) {
     return payrollRequest<Settlement>(`/payroll/settlements/${id}`);
   },
-  simulateSettlement(contractId: string, payload: SimulateSettlementPayload = {}) {
+  simulateSettlement(contractId: string, payload: SimulateSettlementPayload = {}, signal?: AbortSignal) {
     return payrollRequest<Settlement>(`/payroll/contracts/${contractId}/settlements/simulate`, {
       method: "POST",
       body: JSON.stringify(payload),
+      signal,
     });
   },
   createSettlement(contractId: string, payload: CreateSettlementPayload) {
@@ -693,9 +750,10 @@ export const payrollApi = {
       method: "POST",
     });
   },
-  listBenefitPayments(contractId: string) {
+  listBenefitPayments(contractId: string, signal?: AbortSignal) {
     return payrollRequest<PayrollBenefitPayment[]>(
       `/payroll/contracts/${contractId}/benefit-payments`,
+      { signal },
     );
   },
   createBenefitPayment(

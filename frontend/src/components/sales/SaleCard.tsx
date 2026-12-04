@@ -7,8 +7,7 @@ import type { DocumentKind } from "@/src/components/commercial-documents/types";
 import { saleDocumentKinds, DOCUMENT_LABEL } from "@/src/lib/sales/saleDocument";
 import type { Sale } from "@/src/types/sales";
 import type { FiscalDocument } from "@/src/types/fiscal-documents";
-import { useSaleBadge, canUseSaleAction } from "@/src/lib/sales/salePresentation";
-import CardActionsMenu, { cardMenuActionClass } from "./CardActionsMenu";
+import { useSaleBadge, canUseSaleAction } from "@/src/lib/sales/salePresentation";import CardActionsMenu, { cardMenuActionClass } from "./CardActionsMenu";
 import { formatBusinessTime } from "@/src/lib/businessDate";
 import SaleFiscalSummary from "./SaleFiscalSummary";
 import { getCached } from "@/src/lib/cache";
@@ -187,9 +186,11 @@ export default function SaleCard({
 
   const reservationActions = (close: () => void) => {
     const run = (action: () => void) => { close(); action(); };
+    // «Cancelar reserva» solo en reservas o ventas con turno: una venta normal se quita con «Eliminar».
+    const isReservation = sale.sourceType === 'RESERVATION' || Boolean(sale.scheduledAt);
     return <>
       {onComplete && canUseSaleAction(sale, 'complete') && <button type="button" className={cardMenuActionClass} onClick={() => run(() => onComplete(sale))}><Check size={16} />Finalizar atención</button>}
-      {onCancelReservation && canUseSaleAction(sale, 'cancel') && <button type="button" className={`${cardMenuActionClass} text-rose-700`} onClick={() => run(() => onCancelReservation(sale))}><X size={16} />Cancelar reserva</button>}
+      {onCancelReservation && isReservation && canUseSaleAction(sale, 'cancel') && <button type="button" className={`${cardMenuActionClass} text-rose-700`} onClick={() => run(() => onCancelReservation(sale))}><X size={16} />Cancelar reserva</button>}
       {onNoShow && canUseSaleAction(sale, 'noShow') && <button type="button" className={`${cardMenuActionClass} text-rose-700`} onClick={() => run(() => onNoShow(sale))}><X size={16} />No asistió</button>}
       {onEdit && canUseSaleAction(sale, 'edit') && <button type="button" className={cardMenuActionClass} onClick={() => run(() => onEdit(sale))}><Pencil size={16} />Editar</button>}
       {onDelete && canUseSaleAction(sale, 'delete') && <button type="button" className={`${cardMenuActionClass} text-rose-700`} onClick={() => run(() => onDelete(sale))}><Trash2 size={16} />Eliminar</button>}

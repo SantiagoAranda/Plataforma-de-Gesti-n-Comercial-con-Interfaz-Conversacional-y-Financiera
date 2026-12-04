@@ -244,7 +244,7 @@ describe('Payroll Payments & Settlements (Integration)', () => {
 
       const period = await payrollService.createPayrollPeriod(businessId, {
         year: 2026,
-        month: 1, // Jan 2026
+        month: 8, // Aug 2026 (periodic payroll starts after the July 2026 minimum)
         paymentCycle: PayrollPaymentCycle.BIWEEKLY,
       });
       periodId = period.id;
@@ -320,15 +320,27 @@ describe('Payroll Payments & Settlements (Integration)', () => {
       expect(movements.length).toBe(2); // One debit, one credit
       const debit = movements.find((m) => m.nature === 'DEBIT');
       const credit = movements.find((m) => m.nature === 'CREDIT');
-      expect(debit?.pucSubcuentaId).toBe('250505');
-      expect(credit?.pucSubcuentaId).toBe('111005');
+      // Period preparation upserts the default PUC template over the fixture rows
+      // (NET_PAY debit becomes 2505), so compare with the mapping active at payment time.
+      const accountOf = (m: any) => m?.pucSubcuentaId ?? m?.pucCuentaCode;
+      const activeAccount = async (conceptCode: string, side: 'DEBIT' | 'CREDIT') =>
+        (
+          await prisma.payrollAccountingMapping.findFirstOrThrow({
+            where: { businessId, conceptCode, side, isActive: true },
+          })
+        ).accountCode.trim();
+      expect(accountOf(debit)).toBe(await activeAccount('NET_PAY', 'DEBIT'));
+      expect(accountOf(credit)).toBe(
+        await activeAccount('PAYROLL_PAYMENT_BANK', 'CREDIT'),
+      );
+      expect(Number(debit?.amount)).toBe(Number(credit?.amount));
     });
 
     it('7. Posting payroll must not mark payments as paid', async () => {
       // Create a second period and run where payments are PENDING
       const period2 = await payrollService.createPayrollPeriod(businessId, {
         year: 2026,
-        month: 2, // Feb 2026
+        month: 9, // Sep 2026
         paymentCycle: PayrollPaymentCycle.BIWEEKLY,
       });
 
@@ -363,18 +375,18 @@ describe('Payroll Payments & Settlements (Integration)', () => {
     });
 
     it('4. Retiro del empleado día 16 con Pago 1 PAID & 5. Liquidacion debe descontar Pago 1 & 6. Prima descontada', async () => {
-      // Empleado retira en marzo 16
+      // Empleado retira el 16 de octubre
       // Crearemos periodo 3 y su run, pagaremos la primera quincena y luego liquidaremos
       const period3 = await payrollService.createPayrollPeriod(businessId, {
         year: 2026,
-        month: 3, // Mar 2026
+        month: 10, // Oct 2026
         paymentCycle: PayrollPaymentCycle.BIWEEKLY,
       });
 
       // Update end date of contract
       await prisma.employeeContract.update({
         where: { id: contractId },
-        data: { endDate: new Date('2026-03-16T00:00:00Z') },
+        data: { endDate: new Date('2026-10-16T00:00:00Z') },
       });
 
       await payrollService.calculateEmployeePayroll(
@@ -393,6 +405,11 @@ describe('Payroll Payments & Settlements (Integration)', () => {
       });
       const p1 = payments3[0];
 
+      // Payments can only be registered once the payroll is posted (as in test 3).
+      await payrollService.updatePayrollPeriodStatus(businessId, period3.id, {
+        status: PayrollPeriodStatus.POSTED,
+      });
+
       // Marcar el primer pago como PAID
       await payrollService.updatePayrollPaymentStatus(businessId, p1.id, {
         status: PayrollPaymentStatus.PAID,
@@ -407,7 +424,7 @@ describe('Payroll Payments & Settlements (Integration)', () => {
         {
           type: 'PRIMA',
           amount: 500000,
-          paidAt: '2026-03-10',
+          paidAt: '2026-10-10',
         },
       );
 
@@ -415,7 +432,7 @@ describe('Payroll Payments & Settlements (Integration)', () => {
         businessId,
         contractId,
         {
-          endDate: '2026-03-16',
+          endDate: '2026-10-16',
         },
       );
 

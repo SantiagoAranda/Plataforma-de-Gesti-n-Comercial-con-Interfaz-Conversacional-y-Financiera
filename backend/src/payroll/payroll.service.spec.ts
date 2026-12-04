@@ -13,6 +13,7 @@ import {
   PayrollPeriodStatus,
   PayrollSettlementStatus,
   PayrollSettlementType,
+  PayrollTerminationReason,
   Prisma,
   PaymentMethod,
 } from '@prisma/client';
@@ -20,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'csv-parse/sync';
 import { PayrollService } from './payroll.service';
+import { FeatureFlagsService } from '../common/config/feature-flags';
 
 const businessId = 'biz-1';
 const periodId = 'period-1';
@@ -415,6 +417,7 @@ function createPrismaMock(overrides: Record<string, any> = {}) {
       findMany: jest.fn().mockResolvedValue([]),
       groupBy: jest.fn().mockResolvedValue([]),
     },
+    $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(async (callback: (tx: any) => unknown) =>
       callback(base),
     ),
@@ -599,7 +602,7 @@ describe('PayrollService payroll history rules', () => {
       if (dto.paymentCycle === PayrollPaymentCycle.MONTHLY) return { runs: [], totals: { netPay: '0', realEmployerCost: '0' } } as any;
       if (dto.installmentNumber === 1) return { runs: [q1], totals: { netPay: q1.netPay, realEmployerCost: q1.realEmployerCost } } as any;
       expect(history.get(employeeId)).toEqual(expect.objectContaining({ ibcAmount: expect.any(Prisma.Decimal), solidarityFund: expect.any(Prisma.Decimal), source: 'PREVIEW_Q1' }));
-      expect(options).toEqual({ usePreviewQ1History: true });
+      expect(options).toEqual({ usePreviewQ1History: true, useExistingPeriodId: true });
       return { runs: [q2], totals: { netPay: q2.netPay, realEmployerCost: q2.realEmployerCost } } as any;
     });
 
@@ -632,6 +635,32 @@ describe('PayrollService payroll history rules', () => {
       q1Applicable: false,
       installments: [{ installmentNumber: 1, netPay: '0' }, { installmentNumber: 2, netPay: '1634178' }],
     }));
+  });
+
+  it('keeps a Q1-only result without recalculating or changing its amounts', async () => {
+    const service = new PayrollService(createPrismaMock() as any);
+    const q1 = Object.freeze({ employeeId, contractId, netPay: '198', realEmployerCost: '250', baseSalary: '450' });
+    jest.spyOn(service, 'previewPayroll').mockImplementation(async (_businessId, dto) =>
+      ({ runs: dto.paymentCycle === 'BIWEEKLY' && dto.installmentNumber === 1 ? [q1] : [] }) as any,
+    );
+    const overview = await service.previewMonthlyOverview(businessId, { year: 2026, month: 8 });
+    expect(overview.totals).toEqual({ netPay: '198', realEmployerCost: '250' });
+    expect(overview.runs[0]).toMatchObject({ ...q1, installments: [
+      { installmentNumber: 1, netPay: '198' }, { installmentNumber: 2, netPay: '0' },
+    ] });
+  });
+
+  it('keeps the contract identity of each installment when contracts differ', async () => {
+    const service = new PayrollService(createPrismaMock() as any);
+    const first = { employeeId, contractId, netPay: '198', realEmployerCost: '250' };
+    const second = { ...first, contractId: 'replacement', netPay: '350', realEmployerCost: '400' };
+    jest.spyOn(service, 'previewPayroll').mockImplementation(async (_businessId, dto) =>
+      ({ runs: dto.paymentCycle === 'MONTHLY' ? [] : [dto.installmentNumber === 1 ? first : second] }) as any,
+    );
+    const overview = await service.previewMonthlyOverview(businessId, { year: 2026, month: 8 });
+    expect(overview.runs).toMatchObject([first, second]);
+    expect(new Set(overview.runs.map((run) => run.id)).size).toBe(2);
+    expect(overview.totals).toEqual({ netPay: '548', realEmployerCost: '650' });
   });
 
   it('sets Q2 solidarity to zero when the persisted provisional fund exceeds the final monthly due', async () => {
@@ -886,14 +915,18 @@ describe('PayrollService payroll history rules', () => {
   });
 
   it('hard deletes an employee only when there is no payroll history', async () => {
-    const prisma = createPrismaMock();
+    const prisma = withRecordDeletionMocks(createPrismaMock());
     const service = new PayrollService(prisma as any);
 
-    await expect(service.hardDeleteEmployee('biz-1', 'emp-1')).resolves.toEqual(
-      {
-        ok: true,
-      },
-    );
+    await expect(
+      service.deleteEmployeeRecord('biz-1', 'emp-1'),
+    ).resolves.toEqual({
+      ok: true,
+      deletedPayrollRuns: 0,
+    });
+    expect(prisma.employeeContract.deleteMany).toHaveBeenCalledWith({
+      where: { businessId: 'biz-1', employeeId: 'emp-1' },
+    });
     expect(prisma.employee.delete).toHaveBeenCalledWith({
       where: { id: 'emp-1' },
     });
@@ -1626,7 +1659,7 @@ describe('PayrollService payroll history rules', () => {
     await expect(
       service.calculateEmployeePayroll(businessId, periodId, employeeId, {}),
     ).rejects.toThrow(
-      'Las nÃ³minas anteriores a agosto de 2026 requieren cÃ¡lculo por vigencias diarias y todavÃ­a no estÃ¡n habilitadas.',
+      'Las nóminas anteriores a agosto de 2026 requieren cálculo por vigencias diarias y todavía no están habilitadas.',
     );
     expect(prisma.payrollRun.upsert).not.toHaveBeenCalled();
   });
@@ -3352,7 +3385,7 @@ describe('PayrollService payroll history rules', () => {
 
   it('rejects preparation with no applicable employees before creating a period', async () => {
     const prisma = createPrismaMock();
-    prisma.employeeContract.count.mockResolvedValue(0);
+    prisma.employeeContract.findMany.mockResolvedValue([]);
     const service = new PayrollService(prisma as any);
 
     await expect(service.preparePayrollPeriod(businessId, {
@@ -3381,8 +3414,9 @@ describe('PayrollService payroll history rules', () => {
     prisma.payrollPeriod.findFirst.mockResolvedValue(calculatedPeriod);
     const service = new PayrollService(prisma as any);
     const calculateSpy = jest
-      .spyOn(service, 'calculatePeriodPayroll')
-      .mockResolvedValue({ totalEmployees: 1, calculatedRuns: 1, skippedEmployees: [] });
+      .spyOn(service, 'calculateEmployeePayroll')
+      .mockResolvedValue({ id: 'new-run' } as any);
+    jest.spyOn(service, 'listPayrollPreparationCandidates').mockResolvedValue({ candidates: [{ employeeId, eligible: true, payrollRunId: null }] } as any);
     const liquidateSpy = jest.spyOn(service, 'liquidatePeriodPayroll');
 
     const result = await service.preparePayrollPeriod(businessId, {
@@ -3394,7 +3428,7 @@ describe('PayrollService payroll history rules', () => {
     });
 
     expect(result.status).toBe(PayrollPeriodStatus.CALCULATED);
-    expect(calculateSpy).toHaveBeenCalledWith(businessId, periodId);
+    expect(calculateSpy).toHaveBeenCalledWith(businessId, periodId, employeeId, {}, { createOnlyIfMissing: true });
     expect(liquidateSpy).not.toHaveBeenCalled();
     expect(prisma.accountingMovement.createMany).not.toHaveBeenCalled();
   });
@@ -3702,7 +3736,13 @@ describe('PayrollService payroll history rules', () => {
         mappings.filter((mapping) => codes.includes(mapping.conceptCode)),
       );
     });
-    const service = new PayrollService(prisma as any);
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(args?.where?.period ? [finalRun('2026-12-31')] : []),
+    );
+    const service = new PayrollService(prisma as any, terminationEnabled);
+    jest
+      .spyOn(service as any, 'operationalPaymentDate')
+      .mockReturnValue(new Date('2027-01-05T12:00:00.000Z'));
 
     const preview: any = await service.simulateContractSettlement(
       businessId,
@@ -3716,8 +3756,19 @@ describe('PayrollService payroll history rules', () => {
       {
         endDate: '2026-12-31',
         calculationYear: 2026,
+        terminationReason: PayrollTerminationReason.VOLUNTARY_RESIGNATION,
       },
     );
+    expect(prisma.employee.update).toHaveBeenCalledWith({
+      where: { id: employeeId },
+      data: { isActive: false },
+    });
+    expect(
+      prisma.payrollContractSettlement.update.mock.calls.at(-1)[0].data,
+    ).toMatchObject({
+      terminationReason: PayrollTerminationReason.VOLUNTARY_RESIGNATION,
+      terminationNote: null,
+    });
 
     const movements =
       prisma.accountingMovement.createMany.mock.calls[0][0].data;
@@ -4811,5 +4862,523 @@ describe('PayrollService benefit payments', () => {
       expect(prisma.payrollBenefitPayment.create).not.toHaveBeenCalled();
       expect(prisma.accountingMovement.createMany).not.toHaveBeenCalled();
     });
+  });
+});
+
+const terminationEnabled = {
+  payrollContractTerminationEnabled: true,
+} as FeatureFlagsService;
+
+function withRecordDeletionMocks(prisma: any) {
+  prisma.$queryRaw = jest
+    .fn()
+    .mockResolvedValueOnce([{ id: 'emp-1' }])
+    .mockResolvedValueOnce([{ id: contractId }]);
+  prisma.payrollEvent.count = jest.fn().mockResolvedValue(0);
+  prisma.payrollBenefitPayment.count = jest.fn().mockResolvedValue(0);
+  prisma.accountingMovement.count = jest.fn().mockResolvedValue(0);
+  prisma.employeeContract.deleteMany = jest.fn().mockResolvedValue({ count: 1 });
+  return prisma;
+}
+
+/** A final-period run as stored by calculation, with the contract end date it used. */
+function finalRun(
+  snapshotEndDate: string | null | undefined,
+  options: { posted?: boolean; periodStatus?: PayrollPeriodStatus } = {},
+) {
+  const contractSnapshot: Record<string, unknown> = { id: contractId };
+  if (snapshotEndDate !== undefined) {
+    contractSnapshot.endDate = snapshotEndDate
+      ? `${snapshotEndDate}T00:00:00.000Z`
+      : null;
+  }
+  return {
+    postedAt: options.posted ? new Date('2026-11-01T00:00:00.000Z') : null,
+    usedParameters: { contractSnapshot },
+    period: { status: options.periodStatus ?? PayrollPeriodStatus.CALCULATED },
+  };
+}
+
+describe('PayrollService employee termination flow', () => {
+  function settlementPrisma() {
+    const prisma = createPrismaMock();
+    const contract = defaultContract();
+    let record: any;
+    let lines: any[] = [];
+    prisma.employeeContract.findFirst.mockResolvedValue(contract);
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(args?.where?.period ? [finalRun('2026-10-31')] : []),
+    );
+    prisma.payrollContractSettlement.create.mockImplementation(
+      ({ data }: any) => {
+        record = { id: 'settlement-1', ...data };
+        return Promise.resolve(record);
+      },
+    );
+    prisma.payrollContractSettlementLine.createMany.mockImplementation(
+      ({ data }: any) => {
+        lines = data;
+        return Promise.resolve({ count: data.length });
+      },
+    );
+    const withRelations = (extra: any = {}) => ({
+      ...record,
+      ...extra,
+      employee: defaultEmployee(),
+      contract,
+      lines,
+    });
+    prisma.payrollContractSettlement.findUnique.mockImplementation(() =>
+      Promise.resolve(withRelations()),
+    );
+    prisma.payrollContractSettlement.update.mockImplementation(
+      ({ data }: any) => Promise.resolve(withRelations(data)),
+    );
+    const mappings = seedPayrollAccountingMappingsFixture();
+    prisma.payrollAccountingMapping.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        mappings.filter((mapping) =>
+          (args.where.conceptCode.in as string[]).includes(mapping.conceptCode),
+        ),
+      ),
+    );
+    return prisma;
+  }
+
+  function enabledService(prisma: any, today = '2026-11-24') {
+    const service = new PayrollService(prisma, terminationEnabled);
+    jest
+      .spyOn(service as any, 'operationalPaymentDate')
+      .mockReturnValue(new Date(`${today}T12:00:00.000Z`));
+    return service;
+  }
+
+  const dto = {
+    endDate: '2026-10-31',
+    terminationReason: PayrollTerminationReason.MUTUAL_AGREEMENT,
+  };
+
+  it('keeps definitive confirmation blocked while the feature flag is off', async () => {
+    const prisma = settlementPrisma();
+    const service = new PayrollService(prisma as any);
+
+    await expect(
+      service.createContractSettlement(businessId, contractId, dto),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.postContractSettlement(businessId, 'settlement-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.payrollContractSettlement.create).not.toHaveBeenCalled();
+    expect(prisma.accountingMovement.createMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects confirmation before the effective end date but still simulates it', async () => {
+    const prisma = settlementPrisma();
+    const service = enabledService(prisma);
+
+    await expect(
+      service.createContractSettlement(businessId, contractId, {
+        ...dto,
+        endDate: '2026-11-25',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.payrollContractSettlement.create).not.toHaveBeenCalled();
+    const preview: any = await service.simulateContractSettlement(
+      businessId,
+      contractId,
+      { endDate: '2027-03-15' },
+    );
+    expect(preview.preview).toBe(true);
+  });
+
+  it('requires a note for OTHER and rejects end dates before the start date', async () => {
+    const service = enabledService(settlementPrisma());
+
+    await expect(
+      service.createContractSettlement(businessId, contractId, {
+        endDate: '2026-10-31',
+        terminationReason: PayrollTerminationReason.OTHER,
+        terminationNote: '   ',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.createContractSettlement(businessId, contractId, {
+        ...dto,
+        endDate: '2025-12-31',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('requires the final payroll of the termination period before excluding the employee', async () => {
+    const prisma = settlementPrisma();
+    prisma.payrollRun.findMany.mockResolvedValue([]);
+    const service = enabledService(prisma);
+
+    await expect(
+      service.createContractSettlement(businessId, contractId, dto),
+    ).rejects.toMatchObject({
+      response: { code: 'FINAL_PAYROLL_REQUIRED' },
+    });
+    expect(prisma.payrollRun.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          businessId,
+          contractId,
+          period: { year: 2026, month: 10, paymentCycle: 'MONTHLY' },
+        },
+      }),
+    );
+    expect(prisma.employee.update).not.toHaveBeenCalled();
+  });
+
+  it('asks to recalculate a final payroll computed with another end date', async () => {
+    // November example: payroll computed for the whole month, retirement set later.
+    for (const snapshotEnd of [null, '2026-10-31', '2026-10-20', undefined]) {
+      const prisma = settlementPrisma();
+      prisma.payrollRun.findMany.mockResolvedValue([finalRun(snapshotEnd)]);
+      const service = enabledService(prisma);
+
+      await expect(
+        service.createContractSettlement(businessId, contractId, {
+          ...dto,
+          endDate: '2026-10-15',
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'FINAL_PAYROLL_OUTDATED' },
+      });
+      expect(prisma.payrollContractSettlement.create).not.toHaveBeenCalled();
+      expect(prisma.payrollRun.upsert).not.toHaveBeenCalled();
+    }
+  });
+
+  it('blocks when the mismatched or unverifiable final payroll is already posted', async () => {
+    const cases = [
+      finalRun(null, { posted: true }),
+      finalRun('2026-10-20', { periodStatus: PayrollPeriodStatus.POSTED }),
+      finalRun(undefined, { periodStatus: PayrollPeriodStatus.CLOSED }),
+    ];
+    for (const run of cases) {
+      const prisma = settlementPrisma();
+      prisma.payrollRun.findMany.mockResolvedValue([run]);
+      const service = enabledService(prisma);
+
+      await expect(
+        service.createContractSettlement(businessId, contractId, {
+          ...dto,
+          endDate: '2026-10-15',
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'FINAL_PAYROLL_POSTED_MISMATCH' },
+      });
+      expect(prisma.accountingMovement.createMany).not.toHaveBeenCalled();
+    }
+  });
+
+  it('blocks the settlement entry when provisions cannot be attributed unambiguously', async () => {
+    const reconciliationRun = (year: number) => ({
+      id: 'run-1',
+      period: {
+        year,
+        month: 10,
+        paymentCycle: PayrollPaymentCycle.MONTHLY,
+        installmentNumber: 1,
+      },
+    });
+    const prisma = settlementPrisma();
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        args?.where?.period
+          ? [finalRun('2026-10-31')]
+          : [reconciliationRun(2026)],
+      ),
+    );
+    // Posted movement without accounting role: its concept is unknown.
+    prisma.accountingMovement.findMany.mockResolvedValue([
+      { originId: 'run-1', accountingRole: null, metadata: null, amount: 1 },
+    ]);
+    await expect(
+      enabledService(prisma).createContractSettlement(
+        businessId,
+        contractId,
+        dto,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'SETTLEMENT_PROVISIONS_AMBIGUOUS' },
+    });
+
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        args?.where?.period
+          ? [finalRun('2026-10-31')]
+          : [reconciliationRun(2025)],
+      ),
+    );
+    await expect(
+      enabledService(prisma).createContractSettlement(
+        businessId,
+        contractId,
+        dto,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'SETTLEMENT_PRIOR_YEAR_PAYROLL' },
+    });
+    expect(prisma.accountingMovement.createMany).not.toHaveBeenCalled();
+  });
+
+  it('accepts a posted final payroll that covers the same worked days', async () => {
+    const prisma = settlementPrisma();
+    // Retirement on the period's last day: no end date at calculation time is equivalent.
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        args?.where?.period ? [finalRun(null, { posted: true })] : [],
+      ),
+    );
+    const service = enabledService(prisma);
+
+    await expect(
+      service.createContractSettlement(businessId, contractId, dto),
+    ).resolves.toBeDefined();
+  });
+
+  it('checks every biweekly installment worked in the final month', async () => {
+    const prisma = settlementPrisma();
+    prisma.employeeContract.findFirst.mockResolvedValue({
+      ...defaultContract(),
+      paymentCycle: PayrollPaymentCycle.BIWEEKLY,
+    });
+    // Q1 computed before the termination (no end date) still covers the full Q1.
+    // Final-payroll lookups filter by period; the accounting reconciliation does not.
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        !args.where.period
+          ? []
+          : args.where.period.installmentNumber === 1
+            ? [finalRun(null, { posted: true })]
+            : [finalRun('2026-10-20')],
+      ),
+    );
+    const service = enabledService(prisma);
+
+    await expect(
+      service.createContractSettlement(businessId, contractId, {
+        ...dto,
+        endDate: '2026-10-20',
+      }),
+    ).resolves.toBeDefined();
+    expect(
+      prisma.payrollRun.findMany.mock.calls.filter(
+        ([args]: any[]) => args.where.period,
+      ),
+    ).toHaveLength(2);
+
+    prisma.payrollRun.findMany.mockImplementation((args: any) =>
+      Promise.resolve(
+        args.where.period.installmentNumber === 1
+          ? [finalRun('2026-10-10', { posted: true })]
+          : [finalRun('2026-10-20')],
+      ),
+    );
+    prisma.payrollContractSettlement.findFirst.mockResolvedValue(null);
+    await expect(
+      service.createContractSettlement(businessId, contractId, {
+        ...dto,
+        endDate: '2026-10-20',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'FINAL_PAYROLL_POSTED_MISMATCH' },
+    });
+  });
+
+  it('produces identical amounts, lines and movements for every termination reason', async () => {
+    const outputs: string[] = [];
+    for (const reason of Object.values(PayrollTerminationReason)) {
+      const prisma = settlementPrisma();
+      const service = enabledService(prisma);
+      const result: any = await service.createContractSettlement(
+        businessId,
+        contractId,
+        {
+          ...dto,
+          terminationReason: reason,
+          terminationNote: reason === 'OTHER' ? 'Cierre de sede' : undefined,
+        },
+      );
+      expect(result.terminationReason).toBe(reason);
+      outputs.push(
+        JSON.stringify({
+          total: String(result.totalAmount),
+          lines: result.lines.map((line: any) => [line.code, String(line.amount)]),
+          movements: prisma.accountingMovement.createMany.mock.calls[0][0].data.map(
+            (movement: any) => [
+              movement.pucCuentaCode ?? movement.pucSubcuentaId,
+              movement.nature,
+              String(movement.amount),
+            ],
+          ),
+        }),
+      );
+    }
+    expect(new Set(outputs).size).toBe(1);
+  });
+
+  it('archives the employee in the same transaction as the settlement', async () => {
+    const prisma = settlementPrisma();
+    const service = enabledService(prisma);
+
+    await service.createContractSettlement(businessId, contractId, dto);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.employeeContract.update).toHaveBeenCalledWith({
+      where: { id: contractId },
+      data: { endDate: new Date('2026-10-31T00:00:00.000Z'), isActive: false },
+    });
+    expect(prisma.employee.update).toHaveBeenCalledWith({
+      where: { id: employeeId },
+      data: { isActive: false },
+    });
+  });
+
+  it('maps a concurrent unique violation to a duplicate-settlement conflict', async () => {
+    const prisma = settlementPrisma();
+    prisma.payrollContractSettlement.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    const service = enabledService(prisma);
+
+    await expect(
+      service.createContractSettlement(businessId, contractId, dto),
+    ).rejects.toThrow('Contract already has a real settlement');
+  });
+
+  it('blocks inactivating a contract with payroll history outside the termination flow', async () => {
+    const prisma = createPrismaMock();
+    prisma.employeeContract.findFirst.mockResolvedValue(defaultContract());
+    prisma.payrollRun.count.mockResolvedValue(3);
+    const service = new PayrollService(prisma as any);
+
+    await expect(
+      service.deleteContract(businessId, contractId),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.updateContract(businessId, contractId, { isActive: false }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.employeeContract.update).not.toHaveBeenCalled();
+  });
+
+  it('still inactivates a contract without payroll history', async () => {
+    const prisma = createPrismaMock();
+    prisma.employeeContract.findFirst.mockResolvedValue(defaultContract());
+    const service = new PayrollService(prisma as any);
+
+    await expect(service.deleteContract(businessId, contractId)).resolves.toEqual(
+      { ok: true },
+    );
+  });
+
+  it('rejects contract end dates before the start date', async () => {
+    const prisma = createPrismaMock();
+    prisma.employeeContract.findFirst.mockResolvedValue(defaultContract());
+    const service = new PayrollService(prisma as any);
+
+    await expect(
+      service.updateContract(businessId, contractId, { endDate: '2025-12-31' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.createContract(businessId, employeeId, {
+        contractType: PayrollContractType.INDEFINITE,
+        salaryMonthly: 3_000_000,
+        startDate: '2026-05-01',
+        endDate: '2026-04-30',
+        paymentCycle: PayrollPaymentCycle.MONTHLY,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('blocks archiving an employee whose latest contract has unsettled payroll', async () => {
+    const prisma = createPrismaMock();
+    prisma.employeeContract.findMany.mockResolvedValue([
+      { id: contractId, startDate: new Date('2026-01-01T00:00:00.000Z') },
+    ]);
+    prisma.payrollRun.count.mockResolvedValue(2);
+    const service = new PayrollService(prisma as any);
+
+    await expect(
+      service.deleteEmployee(businessId, employeeId),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.employee.update).not.toHaveBeenCalled();
+  });
+
+  it('blocks archiving through an empty newer contract that superseded one with history', async () => {
+    const prisma = createPrismaMock();
+    prisma.employeeContract.findMany.mockResolvedValue([
+      { id: 'contract-old', startDate: new Date('2026-01-01T00:00:00.000Z') },
+      { id: 'contract-new', startDate: new Date('2026-11-01T00:00:00.000Z') },
+    ]);
+    prisma.payrollRun.count.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.contractId === 'contract-old' ? 4 : 0),
+    );
+    const service = new PayrollService(prisma as any);
+
+    await expect(
+      service.deleteEmployee(businessId, employeeId),
+    ).rejects.toThrow(/Desvincular empleado/);
+    expect(prisma.employeeContract.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { businessId, employeeId } }),
+    );
+    expect(prisma.employee.update).not.toHaveBeenCalled();
+  });
+
+  it('does not require settling contracts superseded before a definitive settlement', async () => {
+    const prisma = createPrismaMock();
+    prisma.employeeContract.findMany.mockResolvedValue([
+      { id: 'contract-old', startDate: new Date('2026-01-01T00:00:00.000Z') },
+      { id: 'contract-new', startDate: new Date('2026-08-01T00:00:00.000Z') },
+    ]);
+    prisma.payrollContractSettlement.findMany.mockResolvedValue([
+      { contract: { startDate: new Date('2026-08-01T00:00:00.000Z') } },
+    ]);
+    prisma.payrollRun.count.mockResolvedValue(4);
+    const service = new PayrollService(prisma as any);
+
+    await expect(
+      service.deleteEmployee(businessId, employeeId),
+    ).resolves.toEqual({ ok: true });
+    expect(prisma.payrollContractSettlement.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ businessId, employeeId }),
+      }),
+    );
+  });
+
+  it('refuses to delete an employee record with history and reports why', async () => {
+    const prisma = withRecordDeletionMocks(createPrismaMock());
+    prisma.payrollEvent.count.mockResolvedValue(1);
+    prisma.accountingMovement.count.mockResolvedValue(2);
+    const service = new PayrollService(prisma as any);
+
+    await expect(
+      service.deleteEmployeeRecord(businessId, employeeId),
+    ).rejects.toMatchObject({
+      response: { code: 'EMPLOYEE_HAS_HISTORY' },
+    });
+    expect(prisma.employee.delete).not.toHaveBeenCalled();
+    expect(prisma.employeeContract.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('scopes the deletion check and the record lock to the business', async () => {
+    const prisma = withRecordDeletionMocks(createPrismaMock());
+    prisma.$queryRaw = jest.fn().mockResolvedValueOnce([]);
+    const service = new PayrollService(prisma as any);
+
+    await expect(
+      service.deleteEmployeeRecord('other-business', employeeId),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    const sql = prisma.$queryRaw.mock.calls[0];
+    expect(sql.slice(1)).toEqual([employeeId, 'other-business']);
+    expect(prisma.employee.delete).not.toHaveBeenCalled();
   });
 });

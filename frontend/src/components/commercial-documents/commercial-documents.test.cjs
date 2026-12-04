@@ -121,3 +121,22 @@ test('carta: la orden de entrega sin precios solo muestra unidades', () => {
   assert.doesNotMatch(text, /Valor unit\./);
   assert.equal(container.querySelectorAll('.cv-pages .cv-check').length, 4);
 });
+
+test('el visor abre en Ticket y lo ofrece como primera opción, antes de Carta', () => {
+  global.ResizeObserver = class { observe() {} disconnect() {} };
+  global.localStorage = dom.window.localStorage;
+  const { screen, fireEvent } = require('@testing-library/react');
+  const Viewer = require('./CommercialDocumentViewer.tsx').default;
+  for (const kind of ['quotation', 'delivery']) {
+    cleanup();
+    render(h(Viewer, { kind, data: makeFixture() }));
+    const tabs = ['Ticket', 'Carta'].map((name) => screen.getByRole('button', { name }));
+    assert.equal(tabs[0].compareDocumentPosition(tabs[1]) & 4, 4, 'Ticket va antes que Carta en el DOM');
+    assert.equal(tabs[0].getAttribute('aria-pressed'), 'true', kind);
+    assert.equal(tabs[1].getAttribute('aria-pressed'), 'false', kind);
+    assert.ok(screen.getByRole('button', { name: '80 mm' }), 'muestra los anchos del ticket');
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Carta' }));
+  assert.equal(screen.getByRole('button', { name: 'Carta' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(screen.queryByRole('button', { name: '80 mm' }), null);
+});
