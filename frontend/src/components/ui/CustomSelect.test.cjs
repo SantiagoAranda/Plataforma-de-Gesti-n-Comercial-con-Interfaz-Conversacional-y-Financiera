@@ -1,0 +1,41 @@
+const { test, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const ts = require('typescript');
+const { JSDOM } = require('jsdom');
+const dom = new JSDOM('<html><body></body></html>', { url: 'http://localhost' });
+global.window = dom.window; global.document = dom.window.document;
+for (const key of ['HTMLElement', 'Element', 'Node', 'MutationObserver']) global[key] = dom.window[key];
+Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true });
+global.IS_REACT_ACT_ENVIRONMENT = true;
+const React = require('react');
+const { render, screen, fireEvent, cleanup } = require('@testing-library/react');
+const originalResolve = Module._resolveFilename;
+Module._resolveFilename = function (request, ...args) {
+  if (request.startsWith('@/')) request = path.join(__dirname, '../../..', request.slice(2));
+  return originalResolve.call(this, request, ...args);
+};
+require.extensions['.tsx'] = require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, filename);
+const { CustomSelect } = require('./CustomSelect.tsx');
+const h = React.createElement;
+afterEach(cleanup);
+const options = [{ value: 'A', label: 'Uno' }, { value: 'B', label: 'Dos' }];
+
+test('revealOnOpen scrolls the opened dropdown into view; default does not; selecting closes', () => {
+  const calls = [];
+  window.HTMLElement.prototype.scrollIntoView = function (opts) { calls.push(opts); };
+  const { unmount } = render(h(CustomSelect, { value: '', options, onChange: () => {} }));
+  fireEvent.click(screen.getByRole('button', { name: 'Seleccionar...' }));
+  assert.equal(calls.length, 0);
+  unmount();
+  const picked = [];
+  render(h(CustomSelect, { value: '', options, revealOnOpen: true, dropdownPosition: 'bottom', onChange: (v) => picked.push(v) }));
+  fireEvent.click(screen.getByRole('button', { name: 'Seleccionar...' }));
+  assert.deepEqual(calls, [{ block: 'nearest' }]);
+  fireEvent.click(screen.getByRole('option', { name: 'Dos' }));
+  assert.deepEqual(picked, ['B']);
+  assert.equal(screen.queryByRole('listbox'), null);
+  delete window.HTMLElement.prototype.scrollIntoView;
+});
