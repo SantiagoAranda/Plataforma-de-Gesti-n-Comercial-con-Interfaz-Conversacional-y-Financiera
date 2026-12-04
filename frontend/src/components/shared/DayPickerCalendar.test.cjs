@@ -68,3 +68,15 @@ test('revealOnOpen scrolls the opened popover into view; default does not', () =
   assert.deepEqual(calls, [['cal-reveal', { block: 'nearest' }]]);
   delete window.HTMLElement.prototype.scrollIntoView;
 });
+
+test('an empty optional date shows the placeholder, selects nothing and opens on the today month', () => {
+  const picked = [];
+  render(h(Calendar, { selectedDate: null, placeholder: 'Sin fecha de salida', todayDate: new Date(2026, 11, 4, 12), formatLabel: numeric, onSelectDate: (d) => picked.push(d) }));
+  assert.equal(screen.getByRole('button', { name: 'Dia anterior' }).disabled, true);
+  assert.equal(screen.getByRole('button', { name: 'Dia siguiente' }).disabled, true);
+  fireEvent.click(screen.getByText('Sin fecha de salida'));
+  assert.ok(screen.getByText('Diciembre 2026'));
+  assert.equal(screen.getAllByRole('button').some((b) => b.className.includes('bg-emerald-500')), false);
+  fireEvent.click(screen.getByRole('button', { name: '31/12/2026' }));
+  assert.deepEqual([picked[0].getFullYear(), picked[0].getMonth(), picked[0].getDate()], [2026, 11, 31]);
+});

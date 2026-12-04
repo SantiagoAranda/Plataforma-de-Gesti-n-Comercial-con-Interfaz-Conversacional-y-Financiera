@@ -145,18 +145,32 @@ type WizardStep = 0 | 1 | 2 | 3;
 function FieldBlock({
   label,
   children,
+  as: Tag = "label",
 }: {
   label: string;
   children: ReactNode;
+  /** "div" for controls with several buttons, where a <label> would click the first one. */
+  as?: "label" | "div";
 }) {
   return (
-    <label className="block">
+    <Tag className="block">
       <span className="mb-1.5 block px-1 text-[10px] font-medium uppercase tracking-widest text-neutral-400">
         {label}
       </span>
       {children}
-    </label>
+    </Tag>
   );
+}
+
+const CONTRACT_TYPE_OPTIONS = [
+  { value: "INDEFINITE", label: "Indefinido" },
+  { value: "FIXED_TERM", label: "Fijo" },
+  { value: "TASK", label: "Obra o labor" },
+];
+
+// Display only: 0.0696 * 100 prints 6.959999999999999 in floating point.
+function arlRateLabel(rate: MoneyLike | undefined) {
+  return `${Number((Number(rate ?? 0) * 100).toFixed(4))}%`;
 }
 
 function BigInput(props: InputHTMLAttributes<HTMLInputElement>) {
@@ -2050,6 +2064,9 @@ function EmployeePayrollEditorSheet({
       overtimeHours: overtimePayload.length ? overtimePayload : undefined,
     };
   }, [workedDays, commissions, nonSalaryBonus, loans, otherDeductions, overtimeHours]);
+  // Stable Date objects so the calendars keep the month being browsed across re-renders.
+  const startCalendarDate = useMemo(() => (startDate ? dateFromKey(startDate) : null), [startDate]);
+  const endCalendarDate = useMemo(() => (endDate ? dateFromKey(endDate) : null), [endDate]);
 
   if (!open || !employee) return null;
 
@@ -2313,27 +2330,31 @@ function EmployeePayrollEditorSheet({
                 </p>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <FieldBlock label="Tipo de contrato">
-                  <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
-                    <SegmentedOption value="INDEFINITE" current={contractType} onChange={(val) => setContractType(val as any)} disabled={hasPostedHistoryError}>Indefinido</SegmentedOption>
-                    <SegmentedOption value="FIXED_TERM" current={contractType} onChange={(val) => setContractType(val as any)} disabled={hasPostedHistoryError}>Fijo</SegmentedOption>
-                    <SegmentedOption value="TASK" current={contractType} onChange={(val) => setContractType(val as any)} disabled={hasPostedHistoryError}>Obra/Labor</SegmentedOption>
-                  </div>
-                </FieldBlock>
-                <FieldBlock label="Riesgo ARL">
-                  <select
-                    value={arlRiskClassId}
-                    onChange={(event) => setArlRiskClassId(event.target.value)}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FieldBlock label="Tipo de contrato" as="div">
+                  <CustomSelect
+                    id="payroll-contract-type"
+                    value={contractType}
+                    options={CONTRACT_TYPE_OPTIONS}
+                    onChange={(value) => setContractType(value as typeof contractType)}
                     disabled={hasPostedHistoryError}
-                    className="h-12 w-full rounded-2xl border border-transparent bg-slate-100 px-3 text-xs font-medium text-slate-800 outline-none focus:bg-white focus:border-slate-200"
-                  >
-                    {arlRisks.map((item: ArlRiskClass) => (
-                      <option key={item.id} value={item.id}>
-                        Riesgo {item.level} ({Number(item.rate ?? 0) * 100}%)
-                      </option>
-                    ))}
-                  </select>
+                    dropdownPosition="bottom"
+                    revealOnOpen
+                    className="h-12"
+                  />
+                </FieldBlock>
+                <FieldBlock label="Riesgo ARL" as="div">
+                  <CustomSelect
+                    id="payroll-arl-risk"
+                    value={arlRiskClassId}
+                    placeholder="Seleccioná el riesgo"
+                    options={arlRisks.map((item: ArlRiskClass) => ({ value: item.id, label: `Riesgo ${item.level} (${arlRateLabel(item.rate)})` }))}
+                    onChange={setArlRiskClassId}
+                    disabled={hasPostedHistoryError}
+                    dropdownPosition="bottom"
+                    revealOnOpen
+                    className="h-12"
+                  />
                 </FieldBlock>
               </div>
 
@@ -2349,12 +2370,30 @@ function EmployeePayrollEditorSheet({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <FieldBlock label="Fecha ingreso">
-                  <BigInput value={startDate} onChange={(event) => setStartDate(event.target.value)} type="date" disabled={hasPostedHistoryError} />
+              <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2", hasPostedHistoryError && "pointer-events-none opacity-50")}>
+                <FieldBlock label="Fecha ingreso" as="div">
+                  <DayPickerCalendar
+                    id="payroll-contract-start-calendar"
+                    tone="blue"
+                    showYearNavigation
+                    revealOnOpen
+                    selectedDate={startCalendarDate}
+                    placeholder="Sin fecha"
+                    formatLabel={formatNumericDate}
+                    onSelectDate={(date) => setStartDate(formatLocalDateKey(date))}
+                  />
                 </FieldBlock>
-                <FieldBlock label="Fecha salida">
-                  <BigInput value={endDate} onChange={(event) => setEndDate(event.target.value)} type="date" disabled={hasPostedHistoryError} />
+                <FieldBlock label="Fecha salida" as="div">
+                  <DayPickerCalendar
+                    id="payroll-contract-end-calendar"
+                    tone="blue"
+                    showYearNavigation
+                    revealOnOpen
+                    selectedDate={endCalendarDate}
+                    placeholder="Sin fecha de salida"
+                    formatLabel={formatNumericDate}
+                    onSelectDate={(date) => setEndDate(formatLocalDateKey(date))}
+                  />
                 </FieldBlock>
               </div>
 
@@ -6207,7 +6246,6 @@ export default function PayrollPage() {
                 return <button key={cycle.label} type="button" aria-pressed={active} disabled={paymentModalLoading || batchSubmitting} onClick={() => void resolvePaymentModalCycle({ paymentCycle: cycle.paymentCycle, installmentNumber: cycle.installmentNumber })} className={cn("rounded-lg px-1 py-2 transition disabled:opacity-50", active ? "bg-white text-[#0B3F64] shadow-sm" : "text-slate-500")}>{cycle.label}</button>;
               })}
             </div>
-            {paymentModalPeriod?.status === "CALCULATED" && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">La liquidación será confirmada antes de registrar los pagos seleccionados.</p>}
             {paymentModalPeriod?.status === "POSTED" && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">Liquidación confirmada. Selecciona los empleados pendientes de pago.</p>}
             {paymentModalLoading && <p className="py-6 text-center text-xs text-slate-500">Cargando empleados…</p>}
             {!paymentModalLoading && !paymentModalError && paymentModalRuns.length === 0 && blockedPaymentCandidates.length === 0 && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"><p>No hay empleados aplicables para este ciclo.</p></div>}

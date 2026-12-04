@@ -118,7 +118,9 @@ export function isSameCalendarDay(a: Date | string, b: Date | string) {
 
 
 type Props = {
-  selectedDate: Date;
+  /** null = no date yet (optional fields): shows `placeholder` and selects nothing. */
+  selectedDate: Date | null;
+  placeholder?: string;
   onSelectDate: (date: Date) => void;
   markedDateKeys?: Set<string>;
   todayDate?: Date;
@@ -149,9 +151,10 @@ export default function DayPickerCalendar({
   formatLabel = formatDayPillLabel,
   showYearNavigation = false,
   revealOnOpen = false,
+  placeholder = "",
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [viewMonth, setViewMonth] = useState(() => startOfMonth(selectedDate));
+  const [viewMonth, setViewMonth] = useState(() => startOfMonth(selectedDate ?? todayDate));
   const [calendarOpen, setCalendarOpen] = useState(false);
   const minDay = minDate ? dayStart(minDate) : null;
   const isBeforeMin = (d: Date) => Boolean(minDay) && dayStart(d) < minDay!;
@@ -166,12 +169,12 @@ export default function DayPickerCalendar({
     [viewMonth],
   );
   const pillLabel = useMemo(
-    () => formatLabel(selectedDate),
-    [selectedDate, formatLabel],
+    () => (selectedDate ? formatLabel(selectedDate) : placeholder),
+    [selectedDate, formatLabel, placeholder],
   );
 
   useEffect(() => {
-    setViewMonth(startOfMonth(selectedDate));
+    if (selectedDate) setViewMonth(startOfMonth(selectedDate));
   }, [selectedDate]);
 
   useEffect(() => {
@@ -203,6 +206,7 @@ export default function DayPickerCalendar({
   }, [calendarOpen]);
 
   function moveSelectedDay(deltaDays: number) {
+    if (!selectedDate) return;
     const next = new Date(selectedDate);
     next.setDate(selectedDate.getDate() + deltaDays);
     if (isBeforeMin(next)) return;
@@ -219,7 +223,7 @@ export default function DayPickerCalendar({
       <div className="flex h-10 items-center justify-between gap-3 rounded-full bg-slate-100 px-4 shadow-none ring-1 ring-black/5">
         <button
           onClick={() => moveSelectedDay(-1)}
-          disabled={isBeforeMin(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() - 1))}
+          disabled={!selectedDate || isBeforeMin(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() - 1))}
           className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 outline-none transition hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-[#0B3F64] active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
           aria-label="Dia anterior"
           type="button"
@@ -235,12 +239,13 @@ export default function DayPickerCalendar({
           type="button"
         >
           <Calendar className="h-4 w-4 text-[#0B3F64]" style={{ color: "#0B3F64" }} />
-          <span className="capitalize">{pillLabel}</span>
+          <span className={selectedDate ? "capitalize" : "text-slate-400"}>{pillLabel}</span>
         </button>
 
         <button
           onClick={() => moveSelectedDay(1)}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 outline-none transition hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-[#0B3F64] active:scale-95"
+          disabled={!selectedDate}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 outline-none transition hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-[#0B3F64] active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
           aria-label="Dia siguiente"
           type="button"
         >
@@ -311,7 +316,7 @@ export default function DayPickerCalendar({
 
           <div className="mt-3 grid grid-cols-7 gap-2">
             {monthGrid.map(({ date, inMonth }, idx) => {
-              const isSelected = sameDay(selectedDate, date);
+              const isSelected = Boolean(selectedDate) && sameDay(selectedDate!, date);
               const isToday = sameDay(todayDate, date);
               const key = formatLocalDateKey(date);
               const hasDot = markedDateKeys?.has(key);
