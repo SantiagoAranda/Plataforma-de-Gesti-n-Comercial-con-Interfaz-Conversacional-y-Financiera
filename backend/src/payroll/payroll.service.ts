@@ -87,6 +87,18 @@ type PreviewPayrollOptions = {
 };
 
 const PERIODIC_PAYROLL_MINIMUM = { year: 2026, month: 7 } as const;
+/** Real reason a payroll run is history (shown when deleting or correcting a record). */
+const PAYROLL_RUN_PROTECTION_LABELS = {
+  POSTED_RUNS: 'Nóminas contabilizadas',
+  CLOSED_PERIODS: 'Nóminas en períodos cerrados',
+  PAID_PAYMENTS: 'Pagos realizados',
+  PAYMENT_ACTIVITY: 'Pagos con datos registrados',
+  ADJUSTED_RUNS: 'Ajustes manuales',
+  COMPLEMENTARY_RUNS: 'Nóminas complementarias',
+  NEWS_RUNS: 'Nóminas con novedades',
+  OTHER_DEPENDENCIES: 'Otras dependencias financieras',
+  UNVERIFIED_RUNS: 'Nóminas cuya procedencia no puede verificarse',
+} as const;
 const TERMINATION_FLOW_REQUIRED_MESSAGE =
   'Este contrato tiene nóminas registradas. Para retirar al empleado usá «Desvincular empleado → Finalizar contrato laboral». Para cambiar sus condiciones, creá un nuevo contrato.';
 const CONTRACT_TERMINATION_DISABLED_MESSAGE =
@@ -836,6 +848,125 @@ export class PayrollService {
     return runs > 0 && !settlement;
   }
 
+  /**
+   * Why a run is payroll history (null = discardable automatic draft: calculated, not
+   * posted, no novelties/adjustments/benefits/accounting, the worked days its own
+   * generation produced and only its untouched automatic PENDING salary payment).
+   * Worked days are checked against the contract snapshot stored with the run, so a
+   * later contract correction does not turn an untouched draft into "history".
+   */
+  private payrollRunProtection(run: {
+    contractId: string;
+    postedAt: Date | null;
+    workedDays: number;
+    commissions: unknown;
+    nonSalaryBonus: unknown;
+    overtimeAmount: unknown;
+    otherDeductions: unknown;
+    usedParameters: unknown;
+    period: PayrollPeriodRef & { status: PayrollPeriodStatus };
+    contract: { startDate: Date; endDate: Date | null };
+    payments: Array<{ type: PayrollPaymentType; status: PayrollPaymentStatus; paidAt: Date | null; batchId: string | null; paymentMethod: unknown }>;
+    _count: { adjustments: number; withholdingTaxResults: number; benefitPayments: number; payrollEvents: number };
+  }, hasAccountingMovements = false): keyof typeof PAYROLL_RUN_PROTECTION_LABELS | null {
+    const params = (run.usedParameters ?? {}) as Record<string, unknown>;
+    if (run.period.status === PayrollPeriodStatus.CLOSED) return 'CLOSED_PERIODS';
+    if (run.postedAt || run.period.status !== PayrollPeriodStatus.OPEN && run.period.status !== PayrollPeriodStatus.CALCULATED) return 'POSTED_RUNS';
+    if (run.payments.some((payment) => payment.status === PayrollPaymentStatus.PAID || payment.paidAt)) return 'PAID_PAYMENTS';
+    if (run.payments.some((payment) =>
+      payment.type !== PayrollPaymentType.SALARY_PAYMENT ||
+      payment.status !== PayrollPaymentStatus.PENDING ||
+      payment.batchId || payment.paymentMethod)) return 'PAYMENT_ACTIVITY';
+    if (run._count.adjustments) return 'ADJUSTED_RUNS';
+    if (params.isComplementary) return 'COMPLEMENTARY_RUNS';
+    if (
+      run._count.payrollEvents ||
+      (Array.isArray(params.events) && params.events.length) ||
+      [run.commissions, run.nonSalaryBonus, run.overtimeAmount, run.otherDeductions]
+        .some((value) => !this.decimal(value).isZero())
+    ) return 'NEWS_RUNS';
+    if (run._count.benefitPayments || run._count.withholdingTaxResults || hasAccountingMovements) return 'OTHER_DEPENDENCIES';
+    const snapshot = params.contractSnapshot as { id?: unknown; startDate?: unknown; endDate?: unknown } | undefined;
+    const generatedWith = snapshot?.id === run.contractId && typeof snapshot.startDate === 'string'
+      ? { startDate: new Date(snapshot.startDate), endDate: typeof snapshot.endDate === 'string' ? new Date(snapshot.endDate) : null }
+      : null;
+    if (run.workedDays !== this.calculateEffectiveWorkedDays(generatedWith ?? run.contract, run.period)) {
+      // With its own snapshot a different value was typed in Novedades; without one the origin is unknown.
+      return generatedWith ? 'NEWS_RUNS' : 'UNVERIFIED_RUNS';
+    }
+    return null;
+  }
+
+  /** Employee runs with everything payrollRunProtection needs, classified. */
+  private async classifiedEmployeeRuns(businessId: string, employeeId: string, tx: PayrollTx) {
+    const runs = await tx.payrollRun.findMany({
+      where: { businessId, employeeId },
+      include: {
+        period: true,
+        contract: true,
+        payments: true,
+        _count: { select: { adjustments: true, withholdingTaxResults: true, benefitPayments: true, payrollEvents: true } },
+      },
+    });
+    // Payroll accounting uses the run or payment id as originId.
+    const originIds = runs.flatMap((run) => [run.id, ...run.payments.map((payment) => payment.id)]);
+    const movements = originIds.length
+      ? await tx.accountingMovement.findMany({ where: { businessId, originId: { in: originIds } }, select: { originId: true } })
+      : [];
+    const movementOrigins = new Set(movements.map((movement) => movement.originId));
+    return runs.map((run) => ({
+      ...run,
+      protection: this.payrollRunProtection(
+        run,
+        movementOrigins.has(run.id) || run.payments.some((payment) => movementOrigins.has(payment.id)),
+      ),
+    }));
+  }
+
+  /**
+   * Locks an employee's payroll rows in the order posting and generation use
+   * (periods, then employee) so concurrent writers serialize instead of deadlocking.
+   */
+  private async lockEmployeePayrollRecords(tx: PayrollTx, businessId: string, employeeId: string) {
+    const knownPeriods = await tx.payrollRun.findMany({
+      where: { businessId, employeeId },
+      select: { payrollPeriodId: true },
+    });
+    const lockedPeriodIds = [...new Set((knownPeriods ?? []).map((run) => run.payrollPeriodId))].sort();
+    if (lockedPeriodIds.length) {
+      await tx.$queryRaw`
+        SELECT "id" FROM "PayrollPeriod"
+        WHERE "id" IN (${Prisma.join(lockedPeriodIds)}) AND "businessId" = ${businessId}
+        ORDER BY "id" FOR SHARE`;
+    }
+    const employee = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "Employee"
+      WHERE "id" = ${employeeId} AND "businessId" = ${businessId}
+      FOR UPDATE`;
+    const contracts = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "EmployeeContract"
+      WHERE "employeeId" = ${employeeId} AND "businessId" = ${businessId}
+      ORDER BY "id" FOR UPDATE`;
+    await tx.$queryRaw`
+      SELECT "id" FROM "PayrollRun"
+      WHERE "employeeId" = ${employeeId} AND "businessId" = ${businessId}
+      ORDER BY "id" FOR UPDATE`;
+    await tx.$queryRaw`
+      SELECT "id" FROM "PayrollPayment"
+      WHERE "employeeId" = ${employeeId} AND "businessId" = ${businessId}
+      ORDER BY "id" FOR UPDATE`;
+    return { employeeFound: Boolean(employee?.length), contracts: contracts ?? [], lockedPeriodIds };
+  }
+
+  /** Removes untouched automatic drafts of one employee (never periods or other employees' rows). */
+  private async deletePayrollDrafts(tx: PayrollTx, businessId: string, employeeId: string, draftRunIds: string[]) {
+    if (!draftRunIds.length) return;
+    await tx.payrollConceptResult.deleteMany({ where: { payrollRunId: { in: draftRunIds } } });
+    await tx.payrollPayment.deleteMany({ where: { businessId, employeeId, payrollRunId: { in: draftRunIds } } });
+    const removed = await tx.payrollRun.deleteMany({ where: { businessId, employeeId, id: { in: draftRunIds } } });
+    if (removed.count !== draftRunIds.length) throw new ConflictException('Las nóminas cambiaron durante la operación. Volvé a intentarlo.');
+  }
+
   /** Dependencies that make an employee record part of payroll/accounting history. */
   private async employeeRecordDependencies(
     businessId: string,
@@ -843,41 +974,57 @@ export class PayrollService {
     contractIds: string[],
     tx: PayrollTx,
   ) {
-    const [runs, settlements, payments, benefitPayments, events, movements] =
+    const runs = await this.classifiedEmployeeRuns(businessId, employeeId, tx);
+    const draftRunIds = runs.filter((run) => !run.protection).map((run) => run.id);
+    const originIds = runs.flatMap((run) => [run.id, ...run.payments.map((payment) => payment.id)]);
+    const activity = [
+      { status: { not: PayrollPaymentStatus.PENDING } }, { paidAt: { not: null } }, { batchId: { not: null } },
+      { paymentMethod: { not: null } }, { type: { not: PayrollPaymentType.SALARY_PAYMENT } },
+    ];
+    const paid = [{ status: PayrollPaymentStatus.PAID }, { paidAt: { not: null } }];
+    const [settlements, paidPayments, otherPayments, benefitPayments, events, movements] =
       await Promise.all([
-        tx.payrollRun.count({ where: { businessId, employeeId } }),
         tx.payrollContractSettlement.count({
           where: { businessId, employeeId },
         }),
-        tx.payrollPayment.count({ where: { businessId, employeeId } }),
+        tx.payrollPayment.count({ where: { businessId, employeeId, OR: paid } }),
+        // Other payment activity; untouched PENDING rows follow their run's check.
+        tx.payrollPayment.count({ where: { businessId, employeeId, OR: activity, NOT: { OR: paid } } }),
         tx.payrollBenefitPayment.count({ where: { businessId, employeeId } }),
         tx.payrollEvent.count({ where: { businessId, employeeId } }),
         // Regularization origins embed employee/contract ids in originId.
         tx.accountingMovement.count({
           where: {
             businessId,
-            OR: [employeeId, ...contractIds].map((value) => ({
-              originId: { contains: value },
-            })),
+            OR: [
+              ...[employeeId, ...contractIds].map((value) => ({ originId: { contains: value } })),
+              { originId: { in: originIds } },
+            ],
           },
         }),
       ]);
-    return [
-      { code: 'PAYROLL_RUNS', label: 'Nóminas', count: runs },
+    // Payment reasons are reported by the payment counts below, not twice per run.
+    const runChecks = (Object.keys(PAYROLL_RUN_PROTECTION_LABELS) as Array<keyof typeof PAYROLL_RUN_PROTECTION_LABELS>)
+      .filter((code) => code !== 'PAID_PAYMENTS' && code !== 'PAYMENT_ACTIVITY')
+      .map((code) => ({ code, label: PAYROLL_RUN_PROTECTION_LABELS[code], count: runs.filter((run) => run.protection === code).length }));
+    const checks = [
+      ...runChecks,
       { code: 'SETTLEMENTS', label: 'Liquidaciones', count: settlements },
-      { code: 'PAYMENTS', label: 'Pagos de nómina', count: payments },
+      { code: 'PAYMENTS', label: PAYROLL_RUN_PROTECTION_LABELS.PAID_PAYMENTS, count: paidPayments },
+      { code: 'PAYMENT_ACTIVITY', label: PAYROLL_RUN_PROTECTION_LABELS.PAYMENT_ACTIVITY, count: otherPayments },
       {
         code: 'BENEFIT_PAYMENTS',
         label: 'Pagos de prestaciones',
         count: benefitPayments,
       },
-      { code: 'PAYROLL_EVENTS', label: 'Novedades', count: events },
+      { code: 'PAYROLL_EVENTS', label: 'Novedades registradas', count: events },
       {
         code: 'ACCOUNTING_MOVEMENTS',
         label: 'Movimientos contables',
         count: movements,
       },
     ];
+    return { checks, draftRunIds, periodIds: [...new Set(runs.map((run) => run.payrollPeriodId))] };
   }
 
   /** Read-only check shown before deleting an employee registered by mistake. */
@@ -887,7 +1034,7 @@ export class PayrollService {
       where: { businessId, employeeId: id },
       select: { id: true },
     });
-    const checks = await this.employeeRecordDependencies(
+    const { checks, draftRunIds } = await this.employeeRecordDependencies(
       businessId,
       id,
       contracts.map((contract) => contract.id),
@@ -897,32 +1044,31 @@ export class PayrollService {
       employeeId: employee.id,
       contractsCount: contracts.length,
       checks,
+      draftPayrollRuns: draftRunIds.length,
       canDelete: checks.every((check) => check.count === 0),
     };
   }
 
   /**
-   * Deletes an employee registered by mistake together with its contracts, only
-   * when nothing references them. Row locks block concurrent inserts that point
-   * to these rows (FK KEY SHARE) until this transaction ends.
+   * Deletes an employee registered by mistake together with its contracts and its
+   * untouched automatic payroll drafts, only when nothing else references them.
+   * Lock order matches posting and generation (period, then employee) so they
+   * serialize with this delete instead of deadlocking; everything is re-validated
+   * after the locks are held.
    */
   async deleteEmployeeRecord(businessId: string, id: string) {
     return this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "Employee"
-        WHERE "id" = ${id} AND "businessId" = ${businessId}
-        FOR UPDATE`;
-      if (!locked.length) throw new NotFoundException('Employee not found');
-      const contracts = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "EmployeeContract"
-        WHERE "employeeId" = ${id} AND "businessId" = ${businessId}
-        FOR UPDATE`;
-      const checks = await this.employeeRecordDependencies(
+      const { employeeFound, contracts, lockedPeriodIds } = await this.lockEmployeePayrollRecords(tx, businessId, id);
+      if (!employeeFound) throw new NotFoundException('Employee not found');
+      const { checks, draftRunIds, periodIds } = await this.employeeRecordDependencies(
         businessId,
         id,
         contracts.map((contract) => contract.id),
         tx,
       );
+      if (periodIds.some((periodId) => !lockedPeriodIds.includes(periodId))) {
+        throw new ConflictException('Se generó una nómina mientras se eliminaba el registro. Volvé a intentarlo.');
+      }
       const blocking = checks.filter((check) => check.count > 0);
       if (blocking.length) {
         throw new ConflictException({
@@ -935,11 +1081,12 @@ export class PayrollService {
           checks,
         });
       }
+      await this.deletePayrollDrafts(tx, businessId, id, draftRunIds);
       await tx.employeeContract.deleteMany({
         where: { businessId, employeeId: id },
       });
       await tx.employee.delete({ where: { id } });
-      return { ok: true };
+      return { ok: true, deletedPayrollRuns: draftRunIds.length };
     });
   }
 
@@ -1728,6 +1875,12 @@ export class PayrollService {
         );
       }
 
+      // Drafts generated with the old terms; identified before the contract changes.
+      const replacedRunIds = await this.contractDraftsToReplace(tx, businessId, existing, dto, {
+        startDate,
+        endDate: resultingEndDate,
+      });
+
       if (dto.isActive === true) {
         await tx.employeeContract.updateMany({
           where: {
@@ -1740,7 +1893,7 @@ export class PayrollService {
         });
       }
 
-      return tx.employeeContract.update({
+      const updated = await tx.employeeContract.update({
         where: { id: contractId },
         data: {
           contractType: dto.contractType,
@@ -1750,12 +1903,75 @@ export class PayrollService {
           isRemote: dto.isRemote,
           applyLaw1819: dto.applyLaw1819,
           paymentCycle: dto.paymentCycle,
-          installmentsCount: dto.installmentsCount,
+          // Keep installments consistent with a corrected cycle (2 for biweekly, 1 for monthly).
+          installmentsCount: dto.installmentsCount ??
+            (dto.paymentCycle && dto.paymentCycle !== existing.paymentCycle
+              ? this.getInstallmentsCount(dto.paymentCycle)
+              : undefined),
           arlRiskClassId: dto.arlRiskClassId,
           isActive: dto.isActive,
         },
       });
+      await this.deletePayrollDrafts(tx, businessId, existing.employeeId, replacedRunIds);
+      return Object.assign(updated, { replacedPayrollRuns: replacedRunIds.length });
     });
+  }
+
+  /**
+   * Administrative correction of a contract: the runs whose result depends on the
+   * changed terms are replaced only when they are untouched automatic drafts.  Any
+   * affected run with history (posted, paid, novelties, adjustments...) blocks the
+   * correction, so history is never rewritten and no obligation is duplicated.
+   */
+  private async contractDraftsToReplace(
+    tx: PayrollTx,
+    businessId: string,
+    existing: { id: string; employeeId: string; startDate: Date; endDate: Date | null; paymentCycle: PayrollPaymentCycle; salaryMonthly: unknown; isRemote: boolean; applyLaw1819: boolean; arlRiskClassId: string | null },
+    dto: UpdateEmployeeContractDto,
+    next: { startDate: Date; endDate: Date | null },
+  ) {
+    const termsChanged =
+      (dto.paymentCycle !== undefined && dto.paymentCycle !== existing.paymentCycle) ||
+      (dto.salaryMonthly !== undefined && !this.decimal(dto.salaryMonthly).equals(this.decimal(existing.salaryMonthly))) ||
+      (dto.isRemote !== undefined && dto.isRemote !== existing.isRemote) ||
+      (dto.applyLaw1819 !== undefined && dto.applyLaw1819 !== existing.applyLaw1819) ||
+      (dto.arlRiskClassId !== undefined && dto.arlRiskClassId !== existing.arlRiskClassId);
+    const sameDay = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+    if (!termsChanged && sameDay(existing.startDate, next.startDate) && sameDay(existing.endDate, next.endDate)) return [];
+
+    const { lockedPeriodIds } = await this.lockEmployeePayrollRecords(tx, businessId, existing.employeeId);
+    const runs = (await this.classifiedEmployeeRuns(businessId, existing.employeeId, tx))
+      .filter((run) => run.contractId === existing.id);
+    if (runs.some((run) => !lockedPeriodIds.includes(run.payrollPeriodId))) {
+      throw new ConflictException('Se generó una nómina mientras se modificaba el contrato. Volvé a intentarlo.');
+    }
+    const affected = runs.filter((run) =>
+      termsChanged ||
+      this.calculateEffectiveWorkedDays(existing, run.period) !== this.calculateEffectiveWorkedDays(next, run.period));
+    const blocked = new Map<string, string[]>();
+    for (const run of affected) {
+      if (!run.protection) continue;
+      const label = PAYROLL_RUN_PROTECTION_LABELS[run.protection];
+      const period = `${run.period.year}-${String(run.period.month).padStart(2, '0')} ${run.period.paymentCycle === PayrollPaymentCycle.BIWEEKLY ? `${run.period.installmentNumber === 1 ? 'primera' : 'segunda'} quincena` : 'mensual'}`;
+      blocked.set(label, [...(blocked.get(label) ?? []), period]);
+    }
+    if (blocked.size) {
+      throw new BadRequestException(
+        `No se puede corregir el contrato: ${[...blocked].map(([label, periods]) => `${label.toLowerCase()} (${periods.join(', ')})`).join('; ')}. ` +
+        'Esas nóminas se conservan; para un cambio con vigencia desde una fecha, creá un nuevo contrato.',
+      );
+    }
+    return affected.map((run) => run.id);
+  }
+
+  /** Endpoint path: corrects the contract and its drafts, then regenerates what is missing. */
+  async updateContractWithPayroll(businessId: string, contractId: string, dto: UpdateEmployeeContractDto) {
+    const contract = await this.updateContract(businessId, contractId, dto);
+    if (!contract.isActive) return contract;
+    return {
+      ...contract,
+      payrollGeneration: await this.ensureEmployeePayrollRuns(businessId, contract.employeeId),
+    };
   }
 
   async deleteContract(businessId: string, contractId: string) {
@@ -1925,6 +2141,16 @@ export class PayrollService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PayrollPeriod" WHERE id = ${id} AND "businessId" = ${businessId} FOR UPDATE`;
+      const current = await this.getPeriodForBusiness(businessId, id, tx);
+      if (current.status === PayrollPeriodStatus.CLOSED) {
+        throw new BadRequestException('Closed payroll periods cannot be modified');
+      }
+      if (dto.status === PayrollPeriodStatus.POSTED && current.status === PayrollPeriodStatus.POSTED) return current;
+      if (current.status !== period.status) {
+        throw new ConflictException('El estado del período cambió. Actualiza antes de continuar.');
+      }
+
       if (dto.status === PayrollPeriodStatus.POSTED) {
         await this.ensureDefaultPayrollAccountingMappingsForBusiness(
           businessId,
@@ -3296,17 +3522,12 @@ export class PayrollService {
       businessId,
       employeeId,
     );
-    const periodStart = new Date(Date.UTC(period.year, period.month - 1, 1));
-    const periodEnd = new Date(Date.UTC(period.year, period.month, 0));
-
+    const bounds = this.periodBounds(period);
     const contract = await this.prisma.employeeContract.findFirst({
       where: {
-        businessId,
-        employeeId,
-        isActive: true,
-        paymentCycle: period.paymentCycle,
-        startDate: { lte: periodEnd },
-        OR: [{ endDate: null }, { endDate: { gte: periodStart } }],
+        businessId, employeeId, isActive: true, paymentCycle: period.paymentCycle,
+        startDate: { lt: bounds.to },
+        OR: [{ endDate: null }, { endDate: { gte: bounds.from } }],
       },
       include: { arlRiskClass: true },
       orderBy: { startDate: 'desc' },
@@ -3930,6 +4151,10 @@ export class PayrollService {
     } = {},
   ) {
     return this.prisma.$transaction(async (tx) => {
+      if (options.createOnlyIfMissing) {
+        await tx.$queryRaw`SELECT id FROM "PayrollPeriod" WHERE id = ${periodId} AND "businessId" = ${businessId} FOR UPDATE`;
+      }
+
       const period = await this.getPeriodForBusiness(businessId, periodId, tx);
       this.assertPeriodicPayrollEnabled(period);
       if (!options.allowPostedPeriod) {
@@ -3970,20 +4195,15 @@ export class PayrollService {
           );
         }
       }
+      const bounds = this.periodBounds(period);
+      if (employee.isActive === false) {
+        throw new BadRequestException('El empleado está archivado y no admite nuevos cálculos.');
+      }
       const contract = await tx.employeeContract.findFirst({
         where: {
-          businessId,
-          employeeId,
-          isActive: true,
-          startDate: { lte: new Date(Date.UTC(period.year, period.month, 0)) },
-          OR: [
-            { endDate: null },
-            {
-              endDate: {
-                gte: new Date(Date.UTC(period.year, period.month - 1, 1)),
-              },
-            },
-          ],
+          businessId, employeeId, isActive: true, paymentCycle: period.paymentCycle,
+          startDate: { lt: bounds.to },
+          OR: [{ endDate: null }, { endDate: { gte: bounds.from } }],
         },
         include: { arlRiskClass: true },
         orderBy: { startDate: 'desc' },
@@ -4578,6 +4798,7 @@ export class PayrollService {
     const period = await this.getPeriodForBusiness(businessId, periodId);
     this.assertPeriodicPayrollEnabled(period);
     await this.assertPeriodIsEditable(period.id);
+    const bounds = this.periodBounds(period);
     const employees = await this.prisma.employee.findMany({
       where: { businessId, isActive: true },
       orderBy: { createdAt: 'desc' },
@@ -4593,6 +4814,8 @@ export class PayrollService {
           employeeId: employee.id,
           isActive: true,
           paymentCycle: period.paymentCycle,
+          startDate: { lt: bounds.to },
+          OR: [{ endDate: null }, { endDate: { gte: bounds.from } }],
         },
       });
       if (!activeContract) {
@@ -4875,6 +5098,113 @@ export class PayrollService {
     });
   }
 
+  /** Endpoint path: the contract is committed first; payroll generation never rolls it back. */
+  async createContractWithPayroll(
+    businessId: string,
+    employeeId: string,
+    dto: CreateEmployeeContractDto,
+  ) {
+    const contract = await this.createContract(businessId, employeeId, dto);
+    return {
+      ...contract,
+      payrollGeneration: await this.ensureEmployeePayrollRuns(businessId, employeeId),
+    };
+  }
+
+  /**
+   * Calculates the employee's missing runs (CALCULATED only) in already started,
+   * enabled periods covered by the active contract.  Reuses calculateEmployeePayroll
+   * with createOnlyIfMissing: never recalculates, posts, pays, or touches other employees.
+   * Idempotent: existing runs are skipped, so a retry only completes what is missing.
+   */
+  async ensureEmployeePayrollRuns(
+    businessId: string,
+    employeeId: string,
+    only?: { year: number; month: number },
+  ) {
+    const result = {
+      created: [] as Array<{ runId: string; payrollPeriodId: string; year: number; month: number; paymentCycle: PayrollPaymentCycle; installmentNumber: number | null }>,
+      pending: [] as Array<{ year: number; month: number; paymentCycle: PayrollPaymentCycle; installmentNumber: number | null; reason: string }>,
+      error: null as string | null,
+    };
+    const employee = await this.assertEmployeeBelongsToBusiness(businessId, employeeId);
+    if (employee.isActive === false) return result;
+    const contract = await this.prisma.employeeContract.findFirst({
+      where: { businessId, employeeId, isActive: true },
+      orderBy: { startDate: 'desc' },
+    });
+    if (!contract) return result;
+
+    const today = this.operationalPaymentDate();
+    const minimum = this.payrollMonthIndex(PERIODIC_PAYROLL_MINIMUM.year, PERIODIC_PAYROLL_MINIMUM.month);
+    const monthIndex = (date: Date) => this.payrollMonthIndex(date.getUTCFullYear(), date.getUTCMonth() + 1);
+    let first = Math.max(minimum, monthIndex(contract.startDate));
+    let last = Math.min(monthIndex(today), contract.endDate ? monthIndex(contract.endDate) : Infinity);
+    if (only) {
+      const requested = this.payrollMonthIndex(only.year, only.month);
+      first = Math.max(first, requested);
+      last = Math.min(last, requested);
+    }
+    const installments = contract.paymentCycle === PayrollPaymentCycle.BIWEEKLY ? [1, 2] : [1];
+
+    for (let index = first; index <= last; index += 1) {
+      // Q1 is processed before Q2, so Q2 finds the persisted Q1 it depends on.
+      for (const installmentNumber of installments) {
+        const ref = {
+          year: Math.floor(index / 12), month: (index % 12) + 1,
+          paymentCycle: contract.paymentCycle, installmentNumber,
+        };
+        const publicRef = { ...ref, installmentNumber: ref.paymentCycle === PayrollPaymentCycle.BIWEEKLY ? installmentNumber : null };
+        // No obligations for periods that have not started or outside the contract.
+        if (this.periodBounds(ref).from.getTime() > today.getTime()) continue;
+        if (this.calculateEffectiveWorkedDays(contract, ref) <= 0) continue;
+        try {
+          // Never a monthly and a biweekly obligation for the same days.
+          const otherCycle = await this.prisma.payrollRun.findFirst({
+            where: { businessId, employeeId, period: { year: ref.year, month: ref.month, paymentCycle: { not: ref.paymentCycle } } },
+            select: { id: true },
+          });
+          if (otherCycle) {
+            result.pending.push({ ...publicRef, reason: 'Ya existe una nómina con otra modalidad de pago en este mes.' });
+            continue;
+          }
+          let period = await this.prisma.payrollPeriod.findUnique({
+            where: { businessId_year_month_paymentCycle_installmentNumber: { businessId, ...ref } },
+          });
+          if (period) {
+            const existing = await this.prisma.payrollRun.findUnique({
+              where: { payrollPeriodId_employeeId: { payrollPeriodId: period.id, employeeId } },
+              select: { id: true },
+            });
+            if (existing) continue;
+            if (period.status === PayrollPeriodStatus.POSTED) {
+              result.pending.push({ ...publicRef, reason: 'Período contabilizado: requiere nómina complementaria con confirmación contable.' });
+              continue;
+            }
+            if (period.status === PayrollPeriodStatus.CLOSED) {
+              result.pending.push({ ...publicRef, reason: 'Período cerrado: requiere regularización autorizada.' });
+              continue;
+            }
+          } else {
+            period = await this.createPayrollPeriod(businessId, ref);
+          }
+          const run = await this.calculateEmployeePayroll(businessId, period.id, employeeId, {}, { createOnlyIfMissing: true });
+          result.created.push({ runId: run.id, payrollPeriodId: period.id, ...publicRef });
+        } catch (error) {
+          // A concurrent request created the same run: nothing is missing anymore.
+          if (this.isUniqueError(error) || error instanceof ConflictException) continue;
+          if (error instanceof BadRequestException) {
+            result.pending.push({ ...publicRef, reason: error.message });
+            continue;
+          }
+          result.error = error instanceof Error ? error.message : 'No se pudo generar la nómina.';
+          return result;
+        }
+      }
+    }
+    return result;
+  }
+
   /**
    * Prepares an entire payroll obligation.  This operation deliberately never
    * touches cash/bank: payment is only performed by createPayrollPaymentBatch.
@@ -4925,16 +5255,8 @@ export class PayrollService {
       return this.buildPayrollPreparationResponse(businessId, previous.period);
     }
 
-    // Validate applicability before creating the period.  An empty business
-    // must not receive an OPEN/POSTED period, runs, payments, or causation.
-    const applicableEmployees = await this.prisma.employeeContract.count({
-      where: {
-        businessId,
-        isActive: true,
-        employee: { isActive: true },
-      },
-    });
-    if (applicableEmployees === 0) {
+    const { candidates } = await this.listPayrollPreparationCandidates(businessId, dto);
+    if (!candidates.length) {
       throw new BadRequestException('NO_APPLICABLE_PAYROLL_EMPLOYEES');
     }
 
@@ -4958,8 +5280,30 @@ export class PayrollService {
       });
     }
 
-    if (period.status === PayrollPeriodStatus.OPEN) {
-      await this.calculatePeriodPayroll(businessId, period.id);
+    if (period.status === PayrollPeriodStatus.OPEN || period.status === PayrollPeriodStatus.CALCULATED) {
+      const missing = candidates.filter((candidate) => !candidate.payrollRunId);
+      const ready = missing.filter((candidate) => candidate.eligible);
+      if (missing.length && !ready.length) {
+        throw new BadRequestException(missing[0].blockedReason);
+      }
+      for (const candidate of ready) {
+        try {
+          await this.calculateEmployeePayroll(businessId, period.id, candidate.employeeId, {}, {
+            createOnlyIfMissing: true,
+          });
+        } catch (error) {
+          // Concurrent preparations may have inserted the same unique employee/period.
+          // Never fall back to upsert/recalculation on this path.
+          if (!this.isUniqueError(error) && !(error instanceof ConflictException)) throw error;
+          const inserted = await this.prisma.payrollRun.findUnique({
+            where: { payrollPeriodId_employeeId: {
+              payrollPeriodId: period.id, employeeId: candidate.employeeId,
+            } },
+            select: { id: true },
+          });
+          if (!inserted) throw error;
+        }
+      }
       period = await this.getPeriodForBusiness(businessId, period.id);
     }
 
@@ -5011,14 +5355,26 @@ export class PayrollService {
         'MONTHLY exige installmentNumber null y BIWEEKLY exige installmentNumber 1 o 2.',
       );
     }
-    const from = new Date(Date.UTC(dto.year, dto.month - 1, 1));
-    const to = new Date(Date.UTC(dto.year, dto.month, 0, 23, 59, 59, 999));
+    const bounds = this.periodBounds({ ...dto, installmentNumber: dto.installmentNumber ?? 1 });
+    const period = await this.prisma.payrollPeriod.findFirst({
+      where: { businessId, year: dto.year, month: dto.month,
+        paymentCycle: dto.paymentCycle, installmentNumber: isMonthly ? 1 : dto.installmentNumber },
+    });
+    const saved = period ? await this.prisma.payrollRun.findMany({
+      where: { businessId, payrollPeriodId: period.id },
+      select: { id: true, employeeId: true },
+    }) : [];
+    const q1 = !isMonthly && dto.installmentNumber === 2
+      ? await this.prisma.payrollRun.findMany({
+          where: { businessId, period: { year: dto.year, month: dto.month,
+            paymentCycle: PayrollPaymentCycle.BIWEEKLY, installmentNumber: 1 } },
+          select: { employeeId: true, contractId: true },
+        }) : [];
     const contracts = await this.prisma.employeeContract.findMany({
       where: {
-        businessId,
-        isActive: true,
-        startDate: { lte: to },
-        OR: [{ endDate: null }, { endDate: { gte: from } }],
+        businessId, isActive: true, paymentCycle: dto.paymentCycle,
+        startDate: { lt: bounds.to },
+        OR: [{ endDate: null }, { endDate: { gte: bounds.from } }],
         employee: { isActive: true },
       },
       include: { employee: true },
@@ -5029,17 +5385,25 @@ export class PayrollService {
       month: dto.month,
       paymentCycle: dto.paymentCycle,
       installmentNumber: isMonthly ? null : dto.installmentNumber,
-      candidates: contracts.map((contract) => ({
-        employeeId: contract.employeeId,
-        contractId: contract.id,
-        firstName: contract.employee.firstName,
-        lastName: contract.employee.lastName,
-        identification: contract.employee.documentNumber,
-        position: contract.employee.position,
-        monthlySalary: contract.salaryMonthly,
-        eligible: true,
-        blockedReason: null,
-      })),
+      candidates: contracts.map((contract) => {
+        const payrollRunId = saved.find((run) => run.employeeId === contract.employeeId)?.id ?? null;
+        const requiresQ1 = !isMonthly && dto.installmentNumber === 2
+          && this.calculateEffectiveWorkedDays(contract, { ...dto, installmentNumber: 1 }) > 0
+          && !q1.some((run) => run.employeeId === contract.employeeId && run.contractId === contract.id);
+        const blockedReason = payrollRunId ? null
+          : period?.status === PayrollPeriodStatus.CLOSED ? 'Período cerrado: requiere regularización autorizada; no se puede incorporar desde este flujo.'
+          : requiresQ1 ? 'Primero calcula la primera quincena de este empleado.'
+          : period?.status === PayrollPeriodStatus.POSTED ? 'Período contabilizado: requiere nómina complementaria.'
+          : null;
+        return {
+          employeeId: contract.employeeId, contractId: contract.id,
+          firstName: contract.employee.firstName, lastName: contract.employee.lastName,
+          identification: contract.employee.documentNumber, position: contract.employee.position,
+          monthlySalary: contract.salaryMonthly, payrollRunId,
+          eligible: !blockedReason, blockedReason,
+          canComplement: !payrollRunId && !requiresQ1 && period?.status === PayrollPeriodStatus.POSTED,
+        };
+      }),
     };
   }
 

@@ -38,6 +38,7 @@ import { QueryContractSettlementsDto } from './dto/query-contract-settlements.dt
 import {
   CreatePayrollBenefitPaymentDto,
   CreatePayrollPaymentBatchDto,
+  EnsureEmployeePayrollRunsDto,
   PreparePayrollPeriodDto,
   QueryPayrollPreparationCandidatesDto,
   PreviewPayrollDto,
@@ -201,7 +202,21 @@ export class PayrollController {
     @Param('employeeId') employeeId: string,
     @Body() dto: CreateEmployeeContractDto,
   ) {
-    return this.payrollService.createContract(
+    return this.payrollService.createContractWithPayroll(
+      this.getBusinessId(req),
+      employeeId,
+      dto,
+    );
+  }
+
+  @Post('employees/:employeeId/payroll-runs/ensure')
+  @Roles('BUSINESS')
+  ensureEmployeePayrollRuns(
+    @Req() req: any,
+    @Param('employeeId') employeeId: string,
+    @Body() dto: EnsureEmployeePayrollRunsDto,
+  ) {
+    return this.payrollService.ensureEmployeePayrollRuns(
       this.getBusinessId(req),
       employeeId,
       dto,
@@ -230,7 +245,7 @@ export class PayrollController {
     @Param('contractId') contractId: string,
     @Body() dto: UpdateEmployeeContractDto,
   ) {
-    return this.payrollService.updateContract(
+    return this.payrollService.updateContractWithPayroll(
       this.getBusinessId(req),
       contractId,
       dto,

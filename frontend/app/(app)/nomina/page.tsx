@@ -44,7 +44,7 @@ import DayPickerCalendar from "@/src/components/shared/DayPickerCalendar";
 import { CustomSelect } from "@/src/components/ui/CustomSelect";
 import { formatLocalDateKey } from "@/src/lib/datetime";
 import { AppApiError } from "@/src/lib/api";
-import { resolveMonthlyHistory, sumPayrollAmounts } from "@/src/lib/payroll/monthlyHistory";
+import { resolveMonthlyHistory } from "@/src/lib/payroll/monthlyHistory";
 import { generateCreationId } from "@/src/lib/itemHelpers";
 import {
   type ArlRiskClass,
@@ -54,6 +54,7 @@ import {
   type MoneyLike,
   type OvertimeType,
   type PayrollPeriod,
+  type PayrollPreparationCandidate,
   type PayrollEvent,
   type PayrollLegalParameter,
   type PayrollPayment,
@@ -61,6 +62,7 @@ import {
   type Settlement,
   type PayrollBenefitPayment,
   type EmployeeDeletionCheck,
+  type PayrollGenerationResult,
   type PayrollTerminationReason,
   numberValue,
   payrollApi,
@@ -1602,8 +1604,9 @@ function PayrollQuickEmployeeSheet({
     setSubmitting(true);
     setError(null);
     try {
-      await payrollApi.createContract(selectedEmployee.id, buildContractPayload());
-      toast.success("Contrato creado.");
+      const { payrollGeneration } = await payrollApi.createContract(selectedEmployee.id, buildContractPayload());
+      // The contract is already saved: never re-submit it, report generation separately.
+      reportPayrollGeneration(payrollGeneration, "Contrato creado.");
       onChanged();
       onClose();
     } catch (err) {
@@ -1850,7 +1853,23 @@ function PayrollQuickEmployeeSheet({
   );
 }
 
-const NO_PAYROLL_NEWS_MESSAGE = "Sin nómina calculada en este período: las novedades se habilitan al calcularla.";
+function reportPayrollGeneration(generation: PayrollGenerationResult | undefined, saved: string) {
+  if (generation?.error) {
+    toast.error(`${saved} Pero no se pudo generar su nómina: ${generation.error} Se reintentará al abrir el empleado o «Pagar nómina».`);
+  } else {
+    toast.success(saved);
+  }
+  for (const item of generation?.pending ?? []) {
+    toast(`${payrollGenerationLabel(item)}: ${item.reason}`);
+  }
+}
+
+function payrollGenerationLabel(item: { month: number; year: number; installmentNumber: number | null }) {
+  const cycle = item.installmentNumber === 1 ? " · Primera quincena" : item.installmentNumber === 2 ? " · Segunda quincena" : "";
+  return `${monthNames[item.month - 1]} ${item.year}${cycle}`;
+}
+
+const NO_PAYROLL_NEWS_MESSAGE = "No hay una nómina editable para este período.";
 
 function EmployeePayrollEditorSheet({
   open,
@@ -1925,7 +1944,7 @@ function EmployeePayrollEditorSheet({
 
     // Initialize Tab 1 (Novedades)
     // Without a calculated payroll the «Novedades» tab is disabled; keep neutral defaults.
-    const initialWorkedDays = String(run?.usedParameters?.workedDays ?? "30");
+    const initialWorkedDays = String(run?.workedDays ?? run?.usedParameters?.workedDays ?? "30");
     const initialCommissions = String(run?.commissions ?? "0");
     const initialNonSalaryBonus = String(run?.nonSalaryBonus ?? "0");
     const initialLoans = run ? String(runLoanDeductionValue(run)) : "0";
@@ -2086,11 +2105,11 @@ function EmployeePayrollEditorSheet({
         endDate: endDate || undefined,
         isRemote,
         applyLaw1819,
-        paymentCycle: "MONTHLY" as const,
+        paymentCycle,
         arlRiskClassId,
       };
-      await payrollApi.updateContract(contract.id, payload);
-      toast.success("Contrato actualizado");
+      const { payrollGeneration } = await payrollApi.updateContract(contract.id, payload);
+      reportPayrollGeneration(payrollGeneration, "Contrato actualizado.");
       onChanged();
       onClose();
     } catch (err) {
@@ -2244,9 +2263,6 @@ function EmployeePayrollEditorSheet({
 
         {/* Form Body */}
         <div ref={contentRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-neutral-50/30 px-5 py-4 overscroll-contain">
-          {!calculatedRun && (
-            <p className="rounded-2xl bg-slate-100 px-3 py-2 text-xs font-medium text-slate-600">{NO_PAYROLL_NEWS_MESSAGE}</p>
-          )}
           {activeTab === "horas" && calculatedRun && (
             <div className="space-y-3">
               {!editable && (
@@ -3723,13 +3739,10 @@ function ContractManagementSheet({
         paymentCycle,
         arlRiskClassId,
       };
-      if (editing) {
-        await payrollApi.updateContract(editing.id, payload);
-        toast.success("Contrato actualizado");
-      } else {
-        await payrollApi.createContract(employeeId, payload);
-        toast.success("Contrato creado");
-      }
+      const { payrollGeneration } = editing
+        ? await payrollApi.updateContract(editing.id, payload)
+        : await payrollApi.createContract(employeeId, payload);
+      reportPayrollGeneration(payrollGeneration, editing ? "Contrato actualizado." : "Contrato creado.");
       resetForm();
       await loadContracts();
       onChanged();
@@ -4954,11 +4967,18 @@ function DeleteEmployeeRecordSheet({
 
         {check && !check.canDelete && (
           <p className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-800">
-            Este empleado posee operaciones asociadas y no puede eliminarse. Usá «Finalizar contrato laboral».
+            No puede eliminarse: {check.checks.filter((item) => item.count > 0).map((item) => `${item.label.toLowerCase()} (${item.count})`).join(", ")}. Usá «Finalizar contrato laboral».
           </p>
         )}
         {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
         {/* Irreversible-action warning only when the deletion can actually happen. */}
+        {check?.canDelete && Boolean(check.draftPayrollRuns) && (
+          <p className="text-xs text-slate-600">
+            {check.draftPayrollRuns === 1
+              ? "También se eliminará 1 nómina calculada sin pagos ni novedades."
+              : `También se eliminarán ${check.draftPayrollRuns} nóminas calculadas sin pagos ni novedades.`}
+          </p>
+        )}
         {check?.canDelete && (
           <p className="flex items-start gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-xs font-medium leading-relaxed text-rose-700">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -5105,8 +5125,10 @@ export default function PayrollPage() {
   const [batchPaymentOpen, setBatchPaymentOpen] = useState(false);
   const [paymentModalPeriod, setPaymentModalPeriod] = useState<PayrollPeriod | null>(null);
   const [paymentModalRuns, setPaymentModalRuns] = useState<PayrollRun[]>([]);
+  const [paymentCandidates, setPaymentCandidates] = useState<PayrollPreparationCandidate[]>([]);
+  const [paymentModalError, setPaymentModalError] = useState<string | null>(null);
+  const paymentCycleRequestRef = useRef(0);
   const [paymentModalLoading, setPaymentModalLoading] = useState(false);
-  const [batchPreparing, setBatchPreparing] = useState(false);
   const [batchSelectedRunIds, setBatchSelectedRunIds] = useState<string[]>([]);
   const [batchPaymentMethod, setBatchPaymentMethod] = useState<"CASH" | "BANK_TRANSFER">("BANK_TRANSFER");
   const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
@@ -5115,7 +5137,7 @@ export default function PayrollPage() {
   const batchIdempotencyKeyRef = useRef<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     | { type: "visual-payment"; run: PayrollRun; paid: boolean }
-    | { type: "complementary-run"; employee: Employee }
+    | { type: "complementary-run"; employee: Employee; periodId?: string }
     | null
   >(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
@@ -5230,6 +5252,8 @@ export default function PayrollPage() {
     // the monthly overview.  Refresh the source collections once, then let
     // the dependent effects reload their own data from the same revision.
     await Promise.all([loadPeriods(), loadEmployees()]);
+    // Settlement previews depend on contract dates/terms that may have just changed.
+    setSettlementPreviewByContract({});
     setPeriodRefreshKey((value) => value + 1);
   }, [loadEmployees, loadPeriods]);
 
@@ -5416,14 +5440,6 @@ export default function PayrollPage() {
     [classifiedRows, employeeFilter],
   );
 
-  const currentActiveEmployees = useMemo(() => {
-    const today = getBusinessDayKey(new Date());
-    return employees.filter((employee) =>
-      employee.isActive !== false &&
-      employee.contracts?.some((contract) => contract.isActive !== false && (!contract.endDate || isoDate(contract.endDate) >= today)),
-    ).length;
-  }, [employees]);
-
   const hasSavedRuns = history.savedByEmployee.size > 0;
   const summaryPeriod = history.incomplete || history.overlapsByEmployee.size > 0
     ? undefined : history.summaryPeriod;
@@ -5587,10 +5603,25 @@ export default function PayrollPage() {
     if (action === "edit") {
       setEditorTarget({ employee, contract, run });
       setEditorSheetOpen(true);
+      if ((!run || run.preview) && employee.isActive !== false && contract && contract.isActive !== false) {
+        void payrollApi.ensureEmployeeRuns(employee.id, { year: selectedYear, month: selectedMonth })
+          .then(async (result) => {
+            if (result.error) toast.error(result.error);
+            for (const item of result.pending) toast(`${payrollGenerationLabel(item)}: ${item.reason}`);
+            const first = result.created[0];
+            if (!first) return;
+            await refreshPayrollData();
+            const created = (await payrollApi.listRuns(first.payrollPeriodId)).find((item) => item.employeeId === employee.id);
+            if (created) {
+              setEditorTarget((current) => current?.employee.id === employee.id ? { employee, contract, run: { ...created, payrollPeriodId: first.payrollPeriodId } } : current);
+            }
+          })
+          .catch((err) => toast.error(payrollErrorMessage(err, "No se pudo generar la nómina del empleado.")));
+      }
       return;
     }
     setOffboarding({ step: action === "offboard" ? "choose" : action, employee, contract });
-  }, []);
+  }, [refreshPayrollData, selectedMonth, selectedYear]);
 
   const finishOffboarding = useCallback(() => {
     setOffboarding(null);
@@ -5603,6 +5634,9 @@ export default function PayrollPage() {
     setEmployees((current) => current.filter((employee) => employee.id !== employeeId));
     setPagePreviewRuns((current) => current.filter((run) => run.employeeId !== employeeId));
     setRuns((current) => current.filter((run) => run.employeeId !== employeeId));
+    setPaymentModalRuns((current) => current.filter((run) => run.employeeId !== employeeId));
+    setPaymentCandidates((current) => current.filter((candidate) => candidate.employeeId !== employeeId));
+    setEditorTarget((current) => (current?.employee.id === employeeId ? null : current));
     setSettlements((current) => {
       const next = { ...current };
       delete next[employeeId];
@@ -5677,13 +5711,14 @@ export default function PayrollPage() {
     setConfirmLoading(true);
     try {
       if (confirmAction.type === "complementary-run") {
-        if (!selectedPeriodId) {
+        const targetPeriodId = confirmAction.periodId ?? selectedPeriodId;
+        if (!targetPeriodId) {
           toast.error("Selecciona un periodo.");
           setConfirmAction(null);
           return;
         }
         const run = await payrollApi.createComplementaryRun(
-          selectedPeriodId,
+          targetPeriodId,
           confirmAction.employee.id,
           { reason: "Empleado cargado después de liquidar período" },
         );
@@ -5692,6 +5727,7 @@ export default function PayrollPage() {
         ));
         await refreshPayrollData();
         setSelectedRunId(run.id);
+        if (batchPaymentOpen) await resolvePaymentModalCycle(activeCycle);
         toast.success("Nómina complementaria generada.");
         setConfirmAction(null);
         return;
@@ -5743,7 +5779,7 @@ export default function PayrollPage() {
               ? "No elegible"
               : null;
     return { run, payment, eligible: !reason, reason };
-  }), [paymentModalRuns]);
+  }), [paymentModalRuns, paymentModalPeriod]);
   const batchEligibleRows = useMemo(() => batchRows.filter((row) => row.eligible), [batchRows]);
   const batchSelectedRows = useMemo(
     () => batchEligibleRows.filter((row) => batchSelectedRunIds.includes(row.run.id)),
@@ -5753,78 +5789,58 @@ export default function PayrollPage() {
     () => batchSelectedRows.reduce((total, row) => total + toNumber(row.run.netPay), 0),
     [batchSelectedRows],
   );
+  // Only real impediments remain visible; eligible missing runs are generated on load.
+  const blockedPaymentCandidates = paymentCandidates.filter((candidate) => !candidate.payrollRunId && candidate.blockedReason);
   const resolvePaymentModalCycle = useCallback(async (cycle: ActivePayrollCycle) => {
+    const requestId = ++paymentCycleRequestRef.current;
     batchIdempotencyKeyRef.current = null;
     setActiveCycle(cycle);
     setPaymentModalLoading(true);
+    setPaymentModalError(null);
     setPaymentModalPeriod(null);
     setPaymentModalRuns([]);
+    setPaymentCandidates([]);
     setBatchSelectedRunIds([]);
     try {
-      const availablePeriods = await payrollApi.findPeriods(selectedYear, selectedMonth);
-      const target = choosePayrollPeriod(
-        availablePeriods,
-        selectedYear,
-        selectedMonth,
-        cycle.paymentCycle,
-        cycle.installmentNumber ?? undefined,
-      ) ?? null;
-      const loadedRuns = target && target.status !== "OPEN"
-        ? await payrollApi.listRuns(target.id)
-        : normalizePayrollPreviewResponse(await payrollApi.previewPayroll({
-            year: selectedYear,
-            month: selectedMonth,
-            paymentCycle: cycle.paymentCycle,
-            installmentNumber: cycle.installmentNumber,
-          })).runs;
+      const load = () => Promise.all([
+        payrollApi.findPeriods(selectedYear, selectedMonth),
+        payrollApi.listPreparationCandidates({ year: selectedYear, month: selectedMonth, ...cycle }),
+      ]);
+      let [availablePeriods, result] = await load();
+      let target = choosePayrollPeriod(availablePeriods, selectedYear, selectedMonth,
+        cycle.paymentCycle, cycle.installmentNumber ?? undefined) ?? null;
+      // Calculation only (existing idempotent preparation): never posts or pays.
+      if (result.candidates.some((candidate) => !candidate.payrollRunId && candidate.eligible)
+        && (!target || target.status === "OPEN" || target.status === "CALCULATED")) {
+        await payrollApi.preparePeriod({ year: selectedYear, month: selectedMonth, ...cycle,
+          idempotencyKey: createIdempotencyKey("payroll-prepare") });
+        [availablePeriods, result] = await load();
+        target = choosePayrollPeriod(availablePeriods, selectedYear, selectedMonth,
+          cycle.paymentCycle, cycle.installmentNumber ?? undefined) ?? null;
+        void refreshPayrollData();
+      }
+      const loadedRuns = target ? await payrollApi.listRuns(target.id) : [];
+      if (requestId !== paymentCycleRequestRef.current) return;
       setPaymentModalPeriod(target);
       setPaymentModalRuns(loadedRuns);
-      setBatchSelectedRunIds(
-        loadedRuns
-          .filter((run) => {
-            if (target?.status !== "POSTED") return true;
-            return (run.payments ?? []).some(
-              (payment) => payment.type === "SALARY_PAYMENT" && payment.status === "PENDING",
-            );
-          })
-          .map((run) => run.id),
-      );
+      setPaymentCandidates(result.candidates);
+      setBatchSelectedRunIds(loadedRuns.filter((run) => target?.status !== "CLOSED" &&
+        (target?.status !== "POSTED" || (run.payments ?? []).some((payment) =>
+          payment.type === "SALARY_PAYMENT" && payment.status === "PENDING"))).map((run) => run.id));
     } catch (err) {
-      toast.error(payrollErrorMessage(err, "No se pudieron cargar los empleados del ciclo."));
+      if (requestId !== paymentCycleRequestRef.current) return;
+      const message = payrollErrorMessage(err, "No se pudieron cargar los empleados del ciclo.");
+      setPaymentModalError(message);
+      toast.error(message);
     } finally {
-      setPaymentModalLoading(false);
+      if (requestId === paymentCycleRequestRef.current) setPaymentModalLoading(false);
     }
-  }, [selectedMonth, selectedYear]);
+  }, [refreshPayrollData, selectedMonth, selectedYear]);
 
   const openBatchPayment = useCallback(() => {
     setBatchPaymentOpen(true);
     void resolvePaymentModalCycle(MONTHLY_PAYROLL_CYCLE);
   }, [resolvePaymentModalCycle]);
-
-  const preparePaymentCycle = useCallback(async () => {
-    if (batchPreparing) return;
-    setBatchPreparing(true);
-    try {
-      let period = paymentModalPeriod;
-      if (!period) {
-        period = await handleCreateOrSelectPeriod(
-          selectedYear,
-          selectedMonth,
-          activeCycle.paymentCycle,
-          activeCycle.installmentNumber ?? undefined,
-        ) ?? null;
-      }
-      if (!period) return;
-      if (period.status === "OPEN") await payrollApi.calculatePeriod(period.id);
-      await refreshPayrollData();
-      await resolvePaymentModalCycle(activeCycle);
-      toast.success("Nómina preparada. Ya puedes revisar y seleccionar los pagos.");
-    } catch (err) {
-      toast.error(payrollErrorMessage(err, "No se pudo preparar la nómina."));
-    } finally {
-      setBatchPreparing(false);
-    }
-  }, [activeCycle, batchPreparing, paymentModalPeriod, refreshPayrollData, resolvePaymentModalCycle, selectedMonth, selectedYear]);
 
   const submitBatchPayment = useCallback(async () => {
     if (!batchSelectedRows.length || batchSubmittingRef.current) return;
@@ -5918,9 +5934,6 @@ export default function PayrollPage() {
                     statusLabel={pagePreviewError ? "Vista previa no disponible" : undefined}
                   />
                 )}
-                {!isPayrollLoading && (history.overlapsByEmployee.size > 0 || history.ambiguousEstimates.size > 0) && (
-                  <p className="mt-1 text-xs text-amber-800">Los registros con posible solapamiento se pueden consultar por separado y quedan fuera del total.</p>
-                )}
                 {selectedPeriod && !isPeriodicPayrollEnabled(selectedPeriod) && (
                   <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
                     Las nóminas anteriores a agosto de 2026 requieren cálculo por vigencias diarias y todavía no están habilitadas. El histórico permanece disponible para consulta.
@@ -5931,9 +5944,6 @@ export default function PayrollPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base font-medium text-slate-900">Planilla de pagos</h2>
-                      <p className="text-xs text-slate-500">
-                        {filteredRows.length} {filteredRows.length === 1 ? "empleado" : "empleados"} en el período · {currentActiveEmployees} {currentActiveEmployees === 1 ? "activo" : "activos"} actualmente
-                      </p>
                     </div>
                     <button type="button" onClick={openBatchPayment} disabled={!employeeRows.some((row) => row.contract || row.run)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#0fb18f] px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#0d987b] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500">
                       <Wallet className="h-3.5 w-3.5" />
@@ -5995,7 +6005,7 @@ export default function PayrollPage() {
                           badge={row.badge}
                           complementaryAvailable={Boolean(
                             row.contract && !archivedContract &&
-                            (selectedPeriod?.status === "POSTED" || selectedPeriod?.status === "CLOSED")
+                            selectedPeriod?.status === "POSTED"
                           )}
                           fallbackReason={
                             archivedContract ? "ARCHIVED_NO_RUN"
@@ -6011,39 +6021,9 @@ export default function PayrollPage() {
                     }
 
                     const run = row.run;
-                    const originals = history.savedByEmployee.get(run.employeeId) ?? [];
-                    const showCycles = originals.length > 1 || originals.some((entry) => entry.slot !== "MONTHLY");
-                    const overlap = history.overlapsByEmployee.has(run.employeeId);
                     const runPeriod = periodsById.get(run.payrollPeriodId ?? "") ?? selectedPeriod;
                     return (
                       <div key={run.employeeId}>
-                        {showCycles && (
-                          <div className="mb-2 space-y-1 px-2 text-xs text-slate-600">
-                            <p>Salario mensual contractual {money(run.baseSalary ?? run.contract?.salaryMonthly)}</p>
-                            {!overlap && <p>{originals.length === 2 ? "Neto mensual consolidado" : "Neto guardado disponible"} {money(sumPayrollAmounts(originals.map((entry) => entry.run)).net)}</p>}
-                            <div className="flex flex-wrap gap-2">
-                              {originals.map(({ run: original, slot }) => {
-                                const payment = payrollRunViewModel(original).salaryPayments[0];
-                                const paymentLabel = payment?.status === "PAID" ? "Pagado" : payment?.status === "PENDING" ? "Pendiente" : payment?.status === "CANCELLED" ? "Cancelado" : "Sin pago";
-                                return (
-                                  <button key={original.id} type="button" aria-pressed={run.id === original.id}
-                                    className="rounded-full border border-slate-200 px-2 py-1 aria-pressed:bg-slate-100"
-                                    onClick={() => setSelectedRunId(original.id)}>
-                                    {slot === "Q1" ? "Primera quincena" : slot === "Q2" ? "Segunda quincena" : "Mensual"} · {money(original.netPay)} · {paymentLabel}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                        {run.preview && Boolean(run.estimatedSegments?.length) && (
-                          <div className="mb-2 space-y-1 px-2 text-xs text-slate-600">
-                            <p>Salario mensual contractual {money(run.baseSalary ?? run.contract?.salaryMonthly)}</p>
-                            {run.estimatedSegments?.map((segment) => (
-                              <p key={segment.slot}>{segment.slot === "Q1" ? "Primera quincena" : "Segunda quincena"} · Vista previa · {money(segment.netPay)}</p>
-                            ))}
-                          </div>
-                        )}
                       <EmployeeCarousel
                         key={run.id}
                         run={run}
@@ -6135,7 +6115,7 @@ export default function PayrollPage() {
           employee={editorTarget?.employee}
           contract={editorTarget?.contract}
           arlRisks={arlRisks}
-          selectedPeriod={selectedPeriod}
+          selectedPeriod={periodsById.get(editorTarget?.run?.payrollPeriodId ?? "") ?? selectedPeriod}
           onChanged={() => {
             void refreshPayrollData();
           }}
@@ -6212,10 +6192,8 @@ export default function PayrollPage() {
           }}
           title="Pagar nómina"
           subtitle={`${monthNames[selectedMonth - 1]} ${selectedYear} · ${activePayrollCycleLabel(activeCycle)}`}
-          footer={paymentModalLoading ? null : (!paymentModalPeriod || paymentModalPeriod.status === "OPEN")
-            ? <button type="button" onClick={preparePaymentCycle} disabled={batchPreparing || paymentModalRuns.length === 0} className="w-full rounded-2xl bg-[#0B3F64] px-4 py-3 text-sm font-semibold text-white disabled:bg-slate-200 disabled:text-slate-500">{batchPreparing ? "Preparando…" : "Preparar nómina"}</button>
-            : paymentModalRuns.length > 0
-              ? <button type="button" onClick={() => setBatchConfirmOpen(true)} disabled={!batchSelectedRows.length || batchSubmitting || paymentModalPeriod.status === "CLOSED"} className="flex w-full items-center justify-between rounded-2xl bg-[#0B3F64] px-4 py-3 text-sm font-semibold text-white disabled:bg-slate-200 disabled:text-slate-500"><span>{batchSelectedRows.length} empleado{batchSelectedRows.length === 1 ? "" : "s"} · {money(batchSelectedTotal)}</span><ChevronRight className="h-5 w-5" /></button>
+          footer={paymentModalLoading || paymentModalError ? null : paymentModalRuns.length > 0
+              ? <button type="button" onClick={() => setBatchConfirmOpen(true)} disabled={!batchSelectedRows.length || batchSubmitting || !paymentModalPeriod || paymentModalPeriod.status === "CLOSED"} className="flex w-full items-center justify-between rounded-2xl bg-[#0B3F64] px-4 py-3 text-sm font-semibold text-white disabled:bg-slate-200 disabled:text-slate-500"><span>{batchSelectedRows.length} empleado{batchSelectedRows.length === 1 ? "" : "s"} · {money(batchSelectedTotal)}</span><ChevronRight className="h-5 w-5" /></button>
               : null}
         >
           <div className="space-y-4 pt-4">
@@ -6226,13 +6204,24 @@ export default function PayrollPage() {
                 { label: "Segunda quincena", paymentCycle: "BIWEEKLY", installmentNumber: 2 },
               ] as const).map((cycle) => {
                 const active = activeCycle.paymentCycle === cycle.paymentCycle && activeCycle.installmentNumber === cycle.installmentNumber;
-                return <button key={cycle.label} type="button" aria-pressed={active} disabled={paymentModalLoading || batchPreparing || batchSubmitting} onClick={() => void resolvePaymentModalCycle({ paymentCycle: cycle.paymentCycle, installmentNumber: cycle.installmentNumber })} className={cn("rounded-lg px-1 py-2 transition disabled:opacity-50", active ? "bg-white text-[#0B3F64] shadow-sm" : "text-slate-500")}>{cycle.label}</button>;
+                return <button key={cycle.label} type="button" aria-pressed={active} disabled={paymentModalLoading || batchSubmitting} onClick={() => void resolvePaymentModalCycle({ paymentCycle: cycle.paymentCycle, installmentNumber: cycle.installmentNumber })} className={cn("rounded-lg px-1 py-2 transition disabled:opacity-50", active ? "bg-white text-[#0B3F64] shadow-sm" : "text-slate-500")}>{cycle.label}</button>;
               })}
             </div>
             {paymentModalPeriod?.status === "CALCULATED" && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">La liquidación será confirmada antes de registrar los pagos seleccionados.</p>}
             {paymentModalPeriod?.status === "POSTED" && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">Liquidación confirmada. Selecciona los empleados pendientes de pago.</p>}
             {paymentModalLoading && <p className="py-6 text-center text-xs text-slate-500">Cargando empleados…</p>}
-            {!paymentModalLoading && paymentModalRuns.length === 0 && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"><p>No hay empleados aplicables para este ciclo.</p></div>}
+            {!paymentModalLoading && !paymentModalError && paymentModalRuns.length === 0 && blockedPaymentCandidates.length === 0 && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"><p>No hay empleados aplicables para este ciclo.</p></div>}
+            {paymentModalError && <p role="alert" className="text-sm text-rose-700">{paymentModalError}</p>}
+            {!paymentModalLoading && blockedPaymentCandidates.map((candidate) => (
+              <div key={candidate.employeeId} className="rounded-xl border border-slate-200 p-3 text-sm">
+                <p className="font-semibold">{candidate.firstName} {candidate.lastName}</p>
+                <p className="mt-1 text-xs text-slate-600">{candidate.blockedReason}</p>
+                {candidate.canComplement && paymentModalPeriod && <button type="button" className="mt-2 text-xs font-semibold text-[#0B3F64] underline" onClick={() => {
+                  const employee = employees.find((item) => item.id === candidate.employeeId);
+                  if (employee) setConfirmAction({ type: "complementary-run", employee, periodId: paymentModalPeriod.id });
+                }}>Generar complementaria</button>}
+              </div>
+            ))}
             {paymentModalRuns.length > 0 && <>
               <div className="flex items-center justify-between text-xs text-slate-600"><span>{batchSelectedRows.length} seleccionados / {batchEligibleRows.length} pagables</span><button type="button" onClick={() => { batchIdempotencyKeyRef.current = null; setBatchSelectedRunIds(batchSelectedRows.length === batchEligibleRows.length ? [] : batchEligibleRows.map((row) => row.run.id)); }} className="font-semibold text-[#0B3F64]">{batchSelectedRows.length === batchEligibleRows.length ? "Limpiar" : "Seleccionar todos"}</button></div>
               <div className="max-h-64 space-y-2 overflow-y-auto">
@@ -6297,7 +6286,7 @@ export default function PayrollPage() {
             confirmAction?.type === "visual-payment"
               ? (confirmAction.paid ? "Marcar esta nomina como pagada?" : "Marcar esta nomina como pendiente?")
               : confirmAction?.type === "complementary-run"
-                  ? "¿Pagar nómina complementaria?"
+                  ? "¿Generar nómina complementaria?"
                   : "Pagar este contrato?"
           }
           description={

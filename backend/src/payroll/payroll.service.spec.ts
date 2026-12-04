@@ -417,6 +417,7 @@ function createPrismaMock(overrides: Record<string, any> = {}) {
       findMany: jest.fn().mockResolvedValue([]),
       groupBy: jest.fn().mockResolvedValue([]),
     },
+    $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(async (callback: (tx: any) => unknown) =>
       callback(base),
     ),
@@ -921,6 +922,7 @@ describe('PayrollService payroll history rules', () => {
       service.deleteEmployeeRecord('biz-1', 'emp-1'),
     ).resolves.toEqual({
       ok: true,
+      deletedPayrollRuns: 0,
     });
     expect(prisma.employeeContract.deleteMany).toHaveBeenCalledWith({
       where: { businessId: 'biz-1', employeeId: 'emp-1' },
@@ -3383,7 +3385,7 @@ describe('PayrollService payroll history rules', () => {
 
   it('rejects preparation with no applicable employees before creating a period', async () => {
     const prisma = createPrismaMock();
-    prisma.employeeContract.count.mockResolvedValue(0);
+    prisma.employeeContract.findMany.mockResolvedValue([]);
     const service = new PayrollService(prisma as any);
 
     await expect(service.preparePayrollPeriod(businessId, {
@@ -3412,8 +3414,9 @@ describe('PayrollService payroll history rules', () => {
     prisma.payrollPeriod.findFirst.mockResolvedValue(calculatedPeriod);
     const service = new PayrollService(prisma as any);
     const calculateSpy = jest
-      .spyOn(service, 'calculatePeriodPayroll')
-      .mockResolvedValue({ totalEmployees: 1, calculatedRuns: 1, skippedEmployees: [] });
+      .spyOn(service, 'calculateEmployeePayroll')
+      .mockResolvedValue({ id: 'new-run' } as any);
+    jest.spyOn(service, 'listPayrollPreparationCandidates').mockResolvedValue({ candidates: [{ employeeId, eligible: true, payrollRunId: null }] } as any);
     const liquidateSpy = jest.spyOn(service, 'liquidatePeriodPayroll');
 
     const result = await service.preparePayrollPeriod(businessId, {
@@ -3425,7 +3428,7 @@ describe('PayrollService payroll history rules', () => {
     });
 
     expect(result.status).toBe(PayrollPeriodStatus.CALCULATED);
-    expect(calculateSpy).toHaveBeenCalledWith(businessId, periodId);
+    expect(calculateSpy).toHaveBeenCalledWith(businessId, periodId, employeeId, {}, { createOnlyIfMissing: true });
     expect(liquidateSpy).not.toHaveBeenCalled();
     expect(prisma.accountingMovement.createMany).not.toHaveBeenCalled();
   });

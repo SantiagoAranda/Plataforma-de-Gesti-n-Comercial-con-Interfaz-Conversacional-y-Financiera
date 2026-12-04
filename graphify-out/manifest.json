@@ -858,10 +858,10 @@
     "semantic_hash": "126ec11f10a55ed1e79e5983731c1904"
   },
   "backend/src/payroll/dto/payroll-payment.dto.ts": {
-    "mtime": 1789512660.5850697,
-    "seen": 1794172669.428216,
-    "ast_hash": "d23ef836c096cdb3fe0bc72a41be20a7",
-    "semantic_hash": "d23ef836c096cdb3fe0bc72a41be20a7"
+    "mtime": 1796333920.9299016,
+    "seen": 1796335444.1212466,
+    "ast_hash": "5ac86837bc216d77682b0b2b70e3f71f",
+    "semantic_hash": ""
   },
   "backend/src/payroll/dto/query-contract-settlements.dto.ts": {
     "mtime": 1780880719.4041364,
@@ -894,9 +894,9 @@
     "semantic_hash": "1471e4fc091afab4ea52c042c21a2816"
   },
   "backend/src/payroll/payroll.controller.ts": {
-    "mtime": 1795565833.5145667,
-    "seen": 1795569054.644988,
-    "ast_hash": "b418ad5505def1ddaadb03dbd90d70b0",
+    "mtime": 1796344642.3439858,
+    "seen": 1796393426.580961,
+    "ast_hash": "f8fd53b4f8d02c0ff6deee5c35a6081d",
     "semantic_hash": ""
   },
   "backend/src/payroll/payroll.module.ts": {
@@ -906,15 +906,15 @@
     "semantic_hash": ""
   },
   "backend/src/payroll/payroll.service.spec.ts": {
-    "mtime": 1796070595.4066923,
-    "seen": 1796072298.161302,
-    "ast_hash": "cea2ac1dd07f82f952ecdfd78886311a",
+    "mtime": 1796336087.706996,
+    "seen": 1796393426.580961,
+    "ast_hash": "8aa1e51aa7cd61f7e8bc0f910130a543",
     "semantic_hash": ""
   },
   "backend/src/payroll/payroll.service.ts": {
-    "mtime": 1796072221.362236,
-    "seen": 1796072298.161302,
-    "ast_hash": "a1002b4dd8fab84f1f77caa372187660",
+    "mtime": 1796392961.0563128,
+    "seen": 1796393426.580961,
+    "ast_hash": "38039242469932b069924099169a5f8f",
     "semantic_hash": ""
   },
   "backend/src/prisma/prisma.module.ts": {
@@ -1518,9 +1518,9 @@
     "semantic_hash": "bdf57a10a0d8e15a448bf8d91da87015"
   },
   "frontend/app/(app)/nomina/page.tsx": {
-    "mtime": 1796074001.8807662,
-    "seen": 1796075621.978485,
-    "ast_hash": "f8a645bb0eb7f0b09589726da10c95cf",
+    "mtime": 1796344698.9176493,
+    "seen": 1796393426.6314623,
+    "ast_hash": "7f4073c1c1ce05bab4d0480af6260734",
     "semantic_hash": ""
   },
   "frontend/app/(app)/perfil/page.tsx": {
@@ -2616,9 +2616,9 @@
     "semantic_hash": "bcce0bf76c1557f200dca358a50e1a69"
   },
   "frontend/src/lib/payroll/api.ts": {
-    "mtime": 1796070626.4325252,
-    "seen": 1796072298.2787762,
-    "ast_hash": "fdb443eaeb8fc58aa54d787695c51944",
+    "mtime": 1796344672.36739,
+    "seen": 1796393426.7061021,
+    "ast_hash": "ebf0c4db927ec997fa128b521453edbe",
     "semantic_hash": ""
   },
   "frontend/src/lib/push/api.ts": {
@@ -4146,9 +4146,9 @@
     "semantic_hash": ""
   },
   "backend/test/payroll-termination.e2e-spec.ts": {
-    "mtime": 1795566111.8293428,
-    "seen": 1795569054.6636596,
-    "ast_hash": "874c3fed4793232ad3000e1a546d88fe",
+    "mtime": 1796336596.8236053,
+    "seen": 1796393426.6198199,
+    "ast_hash": "f3acbbb54aa2d3ca8037f23a7246a9ea",
     "semantic_hash": ""
   },
   "frontend/src/components/payroll/SettlementReport.tsx": {
@@ -4215,6 +4215,30 @@
     "mtime": 1796070557.1414158,
     "seen": 1796072298.1882222,
     "ast_hash": "49fdaca5294da20789b174b3e6d85a24",
+    "semantic_hash": ""
+  },
+  "backend/test/payroll-retrospective.e2e-spec.ts": {
+    "mtime": 1796334101.9225657,
+    "seen": 1796335444.1472542,
+    "ast_hash": "f5bfd5680ababa4b97d4832d0050de21",
+    "semantic_hash": ""
+  },
+  "docs/verification/nomina-retrospectiva/README.md": {
+    "mtime": 1796147223.6987548,
+    "seen": 1796335444.235859,
+    "ast_hash": "fe2e611881fee9f088c6a44f105ef5a5",
+    "semantic_hash": ""
+  },
+  "backend/test/payroll-contract-correction.e2e-spec.ts": {
+    "mtime": 1796392921.4397051,
+    "seen": 1796393426.6178105,
+    "ast_hash": "15070fc3ee539a591aec439457e9f43d",
+    "semantic_hash": ""
+  },
+  "backend/test/payroll-record-deletion.e2e-spec.ts": {
+    "mtime": 1796392819.5921428,
+    "seen": 1796393426.6198199,
+    "ast_hash": "0d2f244f4bcdf2845af04051b3dcd7e2",
     "semantic_hash": ""
   },
   "backend/package-lock.json": {

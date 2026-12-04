@@ -191,7 +191,7 @@ describe('Payroll employee termination (Integration)', () => {
 
     await expect(
       service.deleteEmployeeRecord(businessId, clean.employee.id),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, deletedPayrollRuns: 0 });
     expect(
       await prisma.employee.count({ where: { id: clean.employee.id } }),
     ).toBe(0);

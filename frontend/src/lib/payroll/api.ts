@@ -80,6 +80,7 @@ export type PayrollRunUsedParameters = Record<string, unknown> & {
 
 export type PayrollRun = {
   id: string;
+  workedDays?: number;
   payrollPeriodId?: string;
   postedAt?: string | null;
   employeeId: string;
@@ -169,6 +170,13 @@ export type PreparedPayrollPeriod = {
   runs: PayrollPaymentCandidate[];
 };
 
+/** Runs calculated automatically for an employee; never posted or paid. */
+export type PayrollGenerationResult = {
+  created: Array<{ runId: string; payrollPeriodId: string; year: number; month: number; paymentCycle: "MONTHLY" | "BIWEEKLY"; installmentNumber: number | null }>;
+  pending: Array<{ year: number; month: number; paymentCycle: "MONTHLY" | "BIWEEKLY"; installmentNumber: number | null; reason: string }>;
+  error: string | null;
+};
+
 export type PayrollPreparationCandidate = {
   employeeId: string;
   contractId: string;
@@ -177,6 +185,8 @@ export type PayrollPreparationCandidate = {
   identification?: string | null;
   position?: string | null;
   monthlySalary: MoneyLike;
+  payrollRunId?: string | null;
+  canComplement?: boolean;
   eligible: boolean;
   blockedReason?: string | null;
 };
@@ -264,6 +274,8 @@ export type EmployeeDeletionCheck = {
   employeeId: string;
   contractsCount: number;
   canDelete: boolean;
+  /** Untouched automatic payroll drafts removed together with the employee. */
+  draftPayrollRuns?: number;
   checks: Array<{ code: string; label: string; count: number }>;
 };
 
@@ -536,7 +548,13 @@ export const payrollApi = {
     });
   },
   createContract(employeeId: string, payload: CreateContractPayload) {
-    return payrollRequest<Contract>(`/payroll/employees/${employeeId}/contracts`, {
+    return payrollRequest<Contract & { payrollGeneration?: PayrollGenerationResult }>(`/payroll/employees/${employeeId}/contracts`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  ensureEmployeeRuns(employeeId: string, payload: { year: number; month: number }) {
+    return payrollRequest<PayrollGenerationResult>(`/payroll/employees/${employeeId}/payroll-runs/ensure`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
@@ -545,7 +563,7 @@ export const payrollApi = {
     return payrollRequest<Contract[]>(`/payroll/employees/${employeeId}/contracts`);
   },
   updateContract(contractId: string, payload: UpdateContractPayload) {
-    return payrollRequest<Contract>(`/payroll/contracts/${contractId}`, {
+    return payrollRequest<Contract & { payrollGeneration?: PayrollGenerationResult }>(`/payroll/contracts/${contractId}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
