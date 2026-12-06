@@ -179,23 +179,23 @@ function TimeSelectAMPM({
   return (
     <div className={`flex items-center ${className ?? ""}`}>
       {/* Contenedor interno integrado */}
-      <div className="flex items-center bg-gray-50 border border-gray-300 rounded-md px-1.5 py-1 focus-within:border-[#0B3F64]">
+      <div className="flex items-center bg-gray-50 border border-gray-300 rounded-md px-1.5 py-1 @max-sm/schedule:px-0.5 @max-sm/schedule:py-0 focus-within:border-[#0B3F64]">
         <select
           value={h12}
           onChange={(e) => emit(Number(e.target.value), min, isPM)}
-          className="w-7 text-center bg-transparent border-none outline-none p-0 text-sm appearance-none font-semibold cursor-pointer text-neutral-800"
+          className="w-7 @max-sm/schedule:h-9 @max-sm/schedule:w-6 text-center bg-transparent border-none outline-none p-0 text-sm appearance-none font-semibold cursor-pointer text-neutral-800"
         >
           {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
             <option key={h} value={h}>{String(h).padStart(2, "0")}</option>
           ))}
         </select>
 
-        <span className="text-gray-400 px-0.5 text-sm select-none font-semibold">:</span>
+        <span className="text-gray-400 px-0.5 @max-sm/schedule:px-0 text-sm select-none font-semibold">:</span>
 
         <select
           value={min}
           onChange={(e) => emit(h12, Number(e.target.value), isPM)}
-          className="w-7 text-center bg-transparent border-none outline-none p-0 text-sm appearance-none font-semibold cursor-pointer text-neutral-800"
+          className="w-7 @max-sm/schedule:h-9 @max-sm/schedule:w-6 text-center bg-transparent border-none outline-none p-0 text-sm appearance-none font-semibold cursor-pointer text-neutral-800"
         >
           {[0, 15, 30, 45].map((m) => (
             <option key={m} value={m}>{String(m).padStart(2, "0")}</option>
@@ -207,7 +207,7 @@ function TimeSelectAMPM({
       <button
         type="button"
         onClick={() => emit(h12, min, !isPM)}
-        className={`ml-1.5 px-1 py-1 text-xs font-bold rounded border transition-all w-12 text-center cursor-pointer select-none active:scale-95
+        className={`ml-1.5 px-1 py-1 text-xs font-bold rounded border transition-all w-12 @max-sm/schedule:ml-1 @max-sm/schedule:h-9 @max-sm/schedule:w-8 text-center cursor-pointer select-none active:scale-95
           ${isPM
             ? "bg-[#0B3F64]/10 border-[#0B3F64]/30 text-[#0B3F64] font-bold"
             : "bg-gray-100 border-gray-300 text-gray-500 font-bold"
@@ -677,7 +677,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
 
       {/* HORARIOS (SERVICE ONLY) */}
       {type === "SERVICE" && props.requiresAppointment && (
-        <div className="space-y-4">
+        <div className="@container/schedule space-y-4">
           <label className="text-[10px] font-medium uppercase tracking-widest text-neutral-400">Disponibilidad semanal</label>
           <div className="flex justify-between gap-1">
             {week.map((day, i) => (
@@ -749,10 +749,10 @@ export function ItemFormContent(props: ItemFormContentProps) {
               </div>
 
               {/* 2. Fila de Horarios Completa (Estructura Indestructible con micro-gaps) */}
-              <div className={`rounded-3xl border p-4 space-y-3 transition ${formErrors.schedule || hasOverlapError ? "border-red-200 bg-red-50/30" : "border-neutral-100 bg-white shadow-sm"}`}>
+              <div className={`rounded-3xl border p-4 @max-sm/schedule:px-2 space-y-3 transition ${formErrors.schedule || hasOverlapError ? "border-red-200 bg-red-50/30" : "border-neutral-100 bg-white shadow-sm"}`}>
                 {week[currentDayIndex].ranges.map((range, ri) => (
                   <div key={ri} className="flex items-center justify-between gap-1.5 py-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-y-1.5">
+                    <div className="flex min-w-0 items-center">
                       {/* Inicio de franja — selector AM/PM */}
                       <TimeSelectAMPM
                         value={range.start}
@@ -804,7 +804,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
                         });
                         setWeek(copy);
                       }} 
-                      className="shrink-0 text-gray-400 hover:text-red-500 p-2 text-sm transition-colors active:scale-90"
+                      className="shrink-0 @max-sm/schedule:size-9 text-gray-400 hover:text-red-500 p-2 text-sm transition-colors active:scale-90"
                       aria-label="Eliminar franja"
                     >
                       ✕

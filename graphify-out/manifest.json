@@ -2052,9 +2052,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormContent.tsx": {
-    "mtime": 1796594492.2400916,
-    "seen": 1796594557.2376068,
-    "ast_hash": "c115bf2f2b97d1c9663768b4e1d672ab",
+    "mtime": 1796595490.7499936,
+    "seen": 1796595525.2201676,
+    "ast_hash": "cc1bda72e6bc3badbb78698c7b0f2f3d",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormModal.tsx": {
