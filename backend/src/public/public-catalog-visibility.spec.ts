@@ -270,6 +270,23 @@ describe('PublicService catalog visibility (F1.1)', () => {
     });
   });
 
+  it('D1: locks the item configuration before reading its visibility', async () => {
+    const tx = {
+      item: { findFirst: mockFn().mockResolvedValue({ id: 'svc-1' }) },
+      reservation: { findUnique: mockFn().mockResolvedValue(null) },
+    } as any;
+    const { service } = createService({ tx });
+    await expect(service.createReservation('demo', booking)).rejects.toThrow(
+      'Invalid service',
+    );
+    const lock = tx.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+    expect(lock.sql).toMatch(/FOR SHARE/);
+    expect(lock.values).toEqual([business.id, 'svc-1']);
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.item.findFirst.mock.invocationCallOrder[0],
+    );
+  });
+
   it('lets a hidden-price service reach the normal booking flow', async () => {
     const { service, reserveSlot } = createService();
     await expect(service.createReservation('demo', booking)).rejects.toThrow(

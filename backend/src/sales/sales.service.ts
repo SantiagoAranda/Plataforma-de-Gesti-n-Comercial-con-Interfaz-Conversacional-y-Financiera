@@ -905,7 +905,7 @@ export class SalesService {
   async create(businessId: string, dto: CreateOrderDto) {
     // Recovery precedes current catalog, temporal and overlap validation. A committed attempt
     // remains recoverable even when the service, price or clock changed after its response was lost.
-    const keyed = dto.origin !== 'PUBLIC_STORE' && Boolean(dto.scheduledAt) && Boolean(dto.idempotencyKey);
+    const keyed = dto.origin !== 'PUBLIC_STORE' && Boolean(dto.idempotencyKey);
     const key = keyed ? createHash('sha256').update(`manual-sale:${businessId}:${dto.idempotencyKey}`).digest('hex') : undefined;
     const canonical = (value: any): any => Array.isArray(value) ? value.map(canonical)
       : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().filter(k => value[k] !== undefined).map(k => [k, canonical(value[k])])) : value;
@@ -1082,7 +1082,8 @@ export class SalesService {
     let mirrorPolicyVersion: number | null = null;
     // Serializable like completeReservationV2: stock and posting must not interleave.
     const runCreateTransaction = <T,>(operation: (tx: Prisma.TransactionClient) => Promise<T>) =>
-      retrospective || key
+      // Unscheduled keyed sales keep their isolation: the unique key + replay already dedupe twins.
+      retrospective || (key && manualScheduledServiceItem)
         ? this.runSerializableTransaction(operation)
         : this.prisma.$transaction(operation, { maxWait: 5000, timeout: 15000 });
     const order = await runCreateTransaction(

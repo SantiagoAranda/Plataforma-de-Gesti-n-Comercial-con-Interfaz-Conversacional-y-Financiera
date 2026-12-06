@@ -913,14 +913,13 @@ function VentaPageContent() {
         ...data,
         origin: "MANUAL" as const,
       };
-      const created = data.type === "SERVICIO" && data.scheduledAt
-        ? await saveManualService(manualServiceAttempt, payload, createSale, () => new Promise<boolean>(resolve => {
-            showConfirmation(
-              "¿Confirmás que el servicio se prestó?", "SÍ, FINALIZAR", () => resolve(true), "emerald", "VOLVER",
-              "Se registrarán los movimientos de inventario y contabilidad correspondientes", () => resolve(false),
-            );
-          }))
-        : await createSale(payload);
+      // Every manual sale keeps one idempotency key per intent; only an ended scheduled service asks to confirm.
+      const created = await saveManualService(manualServiceAttempt, payload, createSale, () => new Promise<boolean>(resolve => {
+        showConfirmation(
+          "¿Confirmás que el servicio se prestó?", "SÍ, FINALIZAR", () => resolve(true), "emerald", "VOLVER",
+          "Se registrarán los movimientos de inventario y contabilidad correspondientes", () => resolve(false),
+        );
+      }));
       if (!created) return;
 
       // Policy 2 effects are posted only by explicit completion, including the atomic retrospective path.

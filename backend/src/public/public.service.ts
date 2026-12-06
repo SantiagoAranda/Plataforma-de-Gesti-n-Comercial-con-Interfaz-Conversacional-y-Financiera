@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { assertUnscheduledItems } from '../items/item-service-policy';
+import { assertUnscheduledItems, lockItemConfiguration } from '../items/item-service-policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { CreatePublicReservationDto } from './dto/create-public-reservation.dto';
@@ -946,6 +946,8 @@ export class PublicService {
             return this.resolvePublicReservationReplay(previous, fingerprint!);
         }
         // Hidden from the catalog = not bookable publicly. A hidden price is bookable.
+        // Lock first so a concurrent hide commits before we read; reserveSlot re-takes it (no-op).
+        await lockItemConfiguration(tx, business.id, [dto.itemId]);
         const hiddenService = await tx.item.findFirst({
           where: {
             id: dto.itemId,

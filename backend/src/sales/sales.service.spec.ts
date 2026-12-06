@@ -691,6 +691,70 @@ describe('SalesService personalized order lines', () => {
     );
   });
 
+  describe('D2: keyed manual sale without scheduledAt', () => {
+    const key = '5b0c3f7e-8a4d-4c1e-9f2a-6d7e8f9a0b1c';
+    const dto = () => ({
+      type: 'PRODUCTO' as const,
+      status: 'PENDIENTE' as const,
+      origin: 'MANUAL' as const,
+      idempotencyKey: key,
+      items: [{ itemId: item.id, quantity: 1 }],
+    });
+    const withReplayStore = (ctx: ReturnType<typeof createService>, stored: any) => {
+      const findUnique = (jest.fn() as any).mockImplementation(async () => stored());
+      ctx.prisma.order.findUnique = findUnique;
+      ctx.tx.order.findUnique = findUnique;
+      ctx.prisma.reservation = { findFirst: (jest.fn() as any).mockResolvedValue(null) };
+      ctx.tx.reservation = ctx.prisma.reservation;
+      return findUnique;
+    };
+
+    it('persists the hashed key and fingerprint without switching to Serializable', async () => {
+      const ctx = createService();
+      withReplayStore(ctx, () => null);
+      const created: any = await ctx.service.create(businessId, dto());
+      const data = ctx.tx.order.create.mock.calls[0][0].data;
+      expect(data.idempotencyKey).toMatch(/^[a-f0-9]{64}$/);
+      expect(data.idempotencyKey).not.toContain(key);
+      expect(data.manualRequestFingerprint).toMatch(/^[a-f0-9]{64}$/);
+      expect(ctx.prisma.$transaction.mock.calls[0][1]).toEqual({ maxWait: 5000, timeout: 15000 });
+      expect(created).not.toHaveProperty('idempotencyKey');
+      expect(created).not.toHaveProperty('manualRequestFingerprint');
+    });
+
+    it('replays the same request and rejects the key with different content', async () => {
+      const ctx = createService();
+      let stored: any = null;
+      withReplayStore(ctx, () => stored);
+      await ctx.service.create(businessId, dto());
+      const data = ctx.tx.order.create.mock.calls[0][0].data;
+      stored = { id: 'order-1', items: [], idempotencyKey: data.idempotencyKey, manualRequestFingerprint: data.manualRequestFingerprint };
+
+      const replay: any = await ctx.service.create(businessId, dto());
+      expect(replay).toMatchObject({ id: 'order-1', sourceType: 'ORDER', commercialPolicyVersion: null });
+      expect(replay).not.toHaveProperty('idempotencyKey');
+      expect(ctx.tx.order.create).toHaveBeenCalledTimes(1);
+
+      await expect(
+        ctx.service.create(businessId, { ...dto(), items: [{ itemId: item.id, quantity: 2 }] }),
+      ).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+      expect(ctx.tx.order.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('recovers the committed twin when its insert hits the unique key (P2002)', async () => {
+      const ctx = createService();
+      let stored: any = null;
+      withReplayStore(ctx, () => stored);
+      ctx.tx.order.create.mockImplementationOnce(async ({ data }: any) => {
+        stored = { id: 'order-twin', items: [], idempotencyKey: data.idempotencyKey, manualRequestFingerprint: data.manualRequestFingerprint };
+        throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002', clientVersion: 'test', meta: { target: ['businessId', 'idempotencyKey'] },
+        });
+      });
+      await expect(ctx.service.create(businessId, dto())).resolves.toMatchObject({ id: 'order-twin' });
+    });
+  });
+
   it('creates repeated personalized manual lines with backend snapshots', async () => {
     const { service, tx, itemOptionsService } = createService();
 

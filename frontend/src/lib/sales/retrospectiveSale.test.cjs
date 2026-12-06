@@ -53,3 +53,16 @@ test('server says service ended during entry: confirmation precedes second reque
     assert.deepEqual(result,yes?{id:'done'}:null);
   }
 });
+test('D2: unscheduled sale gets one key per intent, kept on retry and renewed for changed data',async()=>{
+  const sale={type:'PRODUCTO',status:'CERRADO',items:[{itemId:'p',quantity:1},{itemId:'walkin',quantity:1}],paymentMethod:'CASH'};
+  const ref={current:null}; const requests=[];
+  const create=async payload=>{requests.push(payload);if(requests.length===1)throw Error('lost response');return {id:'o1'};};
+  const noPrompt=async()=>{throw Error('unexpected prompt');};
+  await assert.rejects(saveManualService(ref,sale,create,noPrompt,now));
+  assert.deepEqual(await saveManualService(ref,sale,create,noPrompt,now),{id:'o1'});
+  assert.equal(requests[0],requests[1]);
+  assert.match(requests[0].idempotencyKey,/^[0-9a-f-]{36}$/);
+  assert.equal('serviceProvided' in requests[0],false);
+  await saveManualService(ref,{...sale,items:[{itemId:'p',quantity:2}]},create,noPrompt,now);
+  assert.notEqual(requests[2].idempotencyKey,requests[0].idempotencyKey);
+});

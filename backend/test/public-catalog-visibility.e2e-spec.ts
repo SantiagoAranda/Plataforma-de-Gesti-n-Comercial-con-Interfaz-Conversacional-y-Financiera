@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PublicService } from '../src/public/public.service';
+import { lockItemConfiguration } from '../src/items/item-service-policy';
 import {
   createBusinessFixture,
   deleteBusinessFixtures,
@@ -223,5 +224,46 @@ describe('F1.2-A public prices (isolated PostgreSQL)', () => {
       dto.customerWhatsapp,
     );
     expect(lookup[0].item.price).toBeNull();
+  });
+
+  it('D1: a public booking waiting on a concurrent hide is rejected and writes nothing', async () => {
+    const hidden = await prisma.item.create({
+      data: { businessId, type: 'SERVICE', name: 'Hidden concurrently', price: 30000, durationMinutes: 30, inventoryMode: 'NONE' },
+    });
+    await prisma.serviceScheduleWindow.createMany({
+      data: Object.values(Weekday).map((weekday) => ({ businessId, itemId: hidden.id, weekday, startMinute: 540, endMinute: 1020 })),
+    });
+    const day = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10);
+    const dto = { itemId: hidden.id, customerName: 'Race', customerWhatsapp: '573001112233', date: day, startMinute: 600, endMinute: 630 };
+    let locked!: () => void, release!: () => void;
+    const ready = new Promise<void>((resolve) => { locked = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    // Same lock and write as ItemsService.update hiding the service, held open.
+    const hide = prisma.$transaction(async (tx) => {
+      await lockItemConfiguration(tx, businessId, [hidden.id], true);
+      await tx.item.update({ where: { id: hidden.id }, data: { visibleInCatalog: false } });
+      locked();
+      await gate;
+    }, { timeout: 15000 });
+    await ready;
+    const server = app.getHttpServer() as import('node:http').Server;
+    const booking = request(server).post('/public/' + slug + '/reserve').send({ ...dto, idempotencyKey: randomUUID() }).then((r) => r);
+    let settledEarly = false;
+    void booking.then(() => { settledEarly = true; });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(settledEarly).toBe(false); // it waits on the item lock
+    } finally {
+      release();
+    }
+    await hide;
+    const response = await booking;
+    expect(response.status).toBe(400);
+    expect(await prisma.reservation.count({ where: { itemId: hidden.id } })).toBe(0);
+    // Visible again: the same slot is bookable, so the lock does not block normal bookings.
+    await prisma.item.update({ where: { id: hidden.id }, data: { visibleInCatalog: true } });
+    const ok = await request(server).post('/public/' + slug + '/reserve').send({ ...dto, idempotencyKey: randomUUID() });
+    expect(ok.status).toBe(201);
+    expect(await prisma.reservation.count({ where: { itemId: hidden.id } })).toBe(1);
   });
 });

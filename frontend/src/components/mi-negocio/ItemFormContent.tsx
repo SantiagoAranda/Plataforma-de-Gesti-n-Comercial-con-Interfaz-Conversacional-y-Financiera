@@ -727,7 +727,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
               <div className={`rounded-3xl border p-4 space-y-3 transition ${formErrors.schedule || hasOverlapError ? "border-red-200 bg-red-50/30" : "border-neutral-100 bg-white shadow-sm"}`}>
                 {week[currentDayIndex].ranges.map((range, ri) => (
                   <div key={ri} className="flex items-center justify-between gap-1.5 py-2">
-                    <div className="flex items-center">
+                    <div className="flex min-w-0 flex-wrap items-center gap-y-1.5">
                       {/* Inicio de franja — selector AM/PM */}
                       <TimeSelectAMPM
                         value={range.start}
@@ -779,7 +779,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
                         });
                         setWeek(copy);
                       }} 
-                      className="text-gray-400 hover:text-red-500 p-2 text-sm transition-colors active:scale-90"
+                      className="shrink-0 text-gray-400 hover:text-red-500 p-2 text-sm transition-colors active:scale-90"
                       aria-label="Eliminar franja"
                     >
                       ✕

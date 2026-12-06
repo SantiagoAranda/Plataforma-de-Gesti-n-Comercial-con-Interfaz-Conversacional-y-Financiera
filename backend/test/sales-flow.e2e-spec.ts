@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createBusinessFixture, deleteBusinessFixtures, verifyIsolatedTestEnvironment } from './business-fixtures';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
@@ -604,6 +605,98 @@ describe('Sales Flow (Integration)', () => {
             where: { id: income!.originId! },
           });
           expect(linkedOrder.customerName).toBe('Detail Customer');
+    });
+  });
+
+  describe('Manual unscheduled sale idempotency (D2)', () => {
+    let productId: string;
+    let ingredientId: string;
+    let unscheduledServiceId: string;
+
+    beforeAll(async () => {
+      const ingredient = await prisma.ingredient.create({
+        data: { businessId, name: `D2 Flour ${Date.now()}`, consumptionUnit: 'G', purchaseUnit: 'KG', purchaseToConsumptionFactor: 1000, minStock: 0 },
+      });
+      ingredientId = ingredient.id;
+      await inventoryService.registerInitial(businessId, { ingredientId, quantity: '10', unitCost: '2', detail: 'D2 stock' });
+      const product = await prisma.item.create({
+        data: { businessId, name: `D2 Bread ${Date.now()}`, type: 'PRODUCT', price: 20, status: 'ACTIVE', inventoryMode: 'RECIPE_BASED', requiresAppointment: false, allowWalkIn: false },
+      });
+      productId = product.id;
+      await prisma.recipe.create({ data: { businessId, itemId: productId, ingredientId, quantityRequired: 2, isOptional: false } });
+      unscheduledServiceId = (await prisma.item.create({
+        data: { businessId, name: `D2 Walk-in ${Date.now()}`, type: 'SERVICE', price: 50, status: 'ACTIVE', durationMinutes: 30, requiresAppointment: false },
+      })).id;
+    });
+
+    const stock = async () => (await prisma.ingredient.findUniqueOrThrow({ where: { id: ingredientId } })).currentStock.toString();
+    const saleMovements = (orderId: string) => prisma.inventoryMovement.count({ where: { businessId, orderId, type: 'SALE' } });
+    const accounting = (orderId: string) => prisma.accountingMovement.count({ where: { businessId, originId: orderId } });
+    const mixed = (key: string, quantity = 1) => ({
+      origin: 'MANUAL' as const, type: 'PRODUCTO' as const, status: 'CERRADO' as const, paymentMethod: 'CASH' as const,
+      customerName: 'D2 Customer', idempotencyKey: key,
+      items: [{ itemId: productId, quantity }, { itemId: unscheduledServiceId, quantity: 1 }],
+    });
+
+    it('concurrent equivalent requests create one order and post its effects once', async () => {
+      const before = await stock();
+      const ordersBefore = await prisma.order.count({ where: { businessId } });
+      const dto = mixed(randomUUID());
+      const created = await Promise.all(Array.from({ length: 4 }, () => salesService.create(businessId, { ...dto })));
+      const ids = new Set(created.map((order: any) => order.id));
+      expect(ids.size).toBe(1);
+      const [id] = [...ids];
+      expect(created.every((order: any) => !('idempotencyKey' in order) && !('manualRequestFingerprint' in order))).toBe(true);
+      const confirmations = await Promise.allSettled([salesService.confirmOrder(businessId, id), salesService.confirmOrder(businessId, id)]);
+      expect(confirmations.every((r) => r.status === 'fulfilled')).toBe(true);
+      expect(await prisma.order.count({ where: { businessId } })).toBe(ordersBefore + 1);
+      expect(await saleMovements(id)).toBe(1);
+      expect(Number(before) - Number(await stock())).toBe(2);
+      const postedEntries = await accounting(id);
+      expect(postedEntries).toBeGreaterThan(0);
+      // A lost response: the same request recovers the order; confirming again posts nothing new.
+      const replay: any = await salesService.create(businessId, { ...dto });
+      expect(replay.id).toBe(id);
+      expect(replay.sourceType).toBe('ORDER');
+      expect(((await salesService.confirmOrder(businessId, id)) as any).alreadyPosted).toBe(true);
+      expect(await saleMovements(id)).toBe(1);
+      expect(await accounting(id)).toBe(postedEntries);
+      expect(await prisma.reservation.count({ where: { id } })).toBe(0);
+      expect((await prisma.orderItem.findMany({ where: { orderId: id } })).length).toBe(2);
+    });
+
+    it('rejects the same key with different content and leaves no extra order', async () => {
+      const key = randomUUID();
+      const first: any = await salesService.create(businessId, mixed(key));
+      const count = await prisma.order.count({ where: { businessId } });
+      await expect(salesService.create(businessId, mixed(key, 2))).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+      expect(await prisma.order.count({ where: { businessId } })).toBe(count);
+      expect((await salesService.create(businessId, mixed(key)) as any).id).toBe(first.id);
+    });
+
+    it('retries a failed confirmation without creating another order', async () => {
+      const dto = mixed(randomUUID(), 3); // 6 g; stock is 8 g here
+      const created: any = await salesService.create(businessId, dto);
+      // Another sale consumes stock between creation and confirmation.
+      const other: any = await salesService.create(businessId, { origin: 'MANUAL', type: 'PRODUCTO', status: 'PENDIENTE', items: [{ itemId: productId, quantity: 2 }] });
+      await salesService.confirmOrder(businessId, other.id);
+      const ordersBefore = await prisma.order.count({ where: { businessId } });
+      await expect(salesService.confirmOrder(businessId, created.id)).rejects.toThrow();
+      expect(await saleMovements(created.id)).toBe(0);
+      const retried: any = await salesService.create(businessId, { ...dto });
+      expect(retried.id).toBe(created.id);
+      expect(await prisma.order.count({ where: { businessId } })).toBe(ordersBefore);
+      await inventoryService.registerPositiveAdjustment(businessId, { ingredientId, quantity: '10', unitCost: '2', detail: 'D2 restock' });
+      await salesService.confirmOrder(businessId, retried.id);
+      expect(await saleMovements(created.id)).toBe(1);
+    });
+
+    it('keeps key-less product sales unchanged: each request is a new order', async () => {
+      const dto = { origin: 'MANUAL' as const, type: 'PRODUCTO' as const, status: 'PENDIENTE' as const, items: [{ itemId, quantity: 1 }] };
+      const a: any = await salesService.create(businessId, dto);
+      const b: any = await salesService.create(businessId, dto);
+      expect(a.id).not.toBe(b.id);
+      expect(await prisma.order.count({ where: { id: { in: [a.id, b.id] }, idempotencyKey: null } })).toBe(2);
     });
   });
 });
