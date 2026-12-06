@@ -444,3 +444,14 @@ test("Mi Negocio passes its saved items to the picker as recent categories",asyn
  fireEvent.click(screen.getByRole("button",{name:/Elegir categoría/}));
  assert.ok(screen.getByRole("button",{name:"Usar Calzado, sin subcategoría"}));
 });
+test('F1.8: the walk-in switch persists its value and a new item starts disabled',async()=>{
+ const service={...item,type:'SERVICE',inventoryMode:'NONE',durationMinutes:60,requiresAppointment:true,allowWalkIn:true,schedule:[{weekday:'MON',startMinute:480,endMinute:720}]};let body;
+ apiHandler=async(_url,options)=>{if(options?.method==='PATCH')body=JSON.parse(options.body);return structuredClone(service);};
+ const {result}=mount();await act(async()=>result.current.handleStartEdit(service));
+ assert.equal(result.current.contentProps.allowWalkIn,true);
+ act(()=>result.current.contentProps.setAllowWalkIn(false));
+ await act(async()=>result.current.handleSend());
+ assert.equal(body.requiresAppointment,true);assert.equal(body.allowWalkIn,false);
+ await act(async()=>result.current.handleStartEdit(service));assert.equal(result.current.allowWalkIn,true);
+ act(()=>result.current.resetForm());assert.equal(result.current.allowWalkIn,false);
+});

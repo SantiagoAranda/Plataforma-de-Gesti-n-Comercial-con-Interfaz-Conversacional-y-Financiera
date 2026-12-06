@@ -628,3 +628,39 @@ describe('Primitivas', () => {
     expect(toBookingConflict(plain)).toBe(plain);
   });
 });
+
+describe('F1.8: sin cita previa (allowWalkIn)', () => {
+  const reserve = (allowWalkIn: boolean, date: string, startMinute: number, enforceWalkInPolicy = true) => {
+    const prisma = createFakePrisma({ ...base, allowWalkIn, windows: [win(H(9), H(13), date)] });
+    return { prisma, result: new AvailabilityService(prisma).reserveSlot(prisma as any, {
+      businessId: BUSINESS_ID, itemId: ITEM_ID, date, startMinute, allowPast: true, enforceWalkInPolicy,
+    }) };
+  };
+  const walkInRejected = expect.objectContaining({ response: expect.objectContaining({ code: 'WALK_IN_NOT_ALLOWED' }) });
+
+  it.each([
+    ['día anterior', PAST, H(9)],
+    ['hoy, ya terminada', TODAY, H(9)],
+    ['hoy, en curso', TODAY, H(10)],
+  ])('desactivado: rechaza un inicio pasado (%s) antes de tomar la agenda', async (_n, date, start) => {
+    const { prisma, result } = reserve(false, date, start);
+    await expect(result).rejects.toBeInstanceOf(ConflictException);
+    await expect(result).rejects.toEqual(walkInRejected);
+    // Only the item lock ran; the agenda lock and the reservation read never happened.
+    expect(prisma.reservation.findMany).not.toHaveBeenCalled();
+  });
+
+  it('desactivado: una cita futura sigue permitida', async () => {
+    await expect(reserve(false, FUTURE, H(10)).result).resolves.toEqual(expect.objectContaining({ startMinute: H(10) }));
+    await expect(reserve(false, TODAY, H(11)).result).resolves.toEqual(expect.objectContaining({ startMinute: H(11) }));
+  });
+
+  it('activado: conserva el registro retrospectivo', async () => {
+    await expect(reserve(true, PAST, H(9)).result).resolves.toEqual(expect.objectContaining({ startMinute: H(9) }));
+    await expect(reserve(true, TODAY, H(10)).result).resolves.toEqual(expect.objectContaining({ startMinute: H(10) }));
+  });
+
+  it('la política sólo aplica a quien la pide (venta manual)', async () => {
+    await expect(reserve(false, PAST, H(9), false).result).resolves.toEqual(expect.objectContaining({ startMinute: H(9) }));
+  });
+});

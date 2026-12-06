@@ -68,6 +68,7 @@ type EditableItem = {
 
 type BusinessItem = {
   requiresAppointment?: boolean;
+  allowWalkIn?: boolean;
   id: string;
   name: string;
   price: number;
@@ -331,6 +332,8 @@ export default function SalesChatComposer({
     : agendaItem?.durationMin;
   const effectiveDuration = (SHOW_RETROSPECTIVE_DURATION ? historicalDuration : null)
     ?? configuredDuration ?? Number(manualDuration);
+  // F1.8: without walk-ins only future starts can be picked (the backend enforces it too).
+  const walkInAllowed = businessItems.find(item => item.id === agendaItem?.itemId)?.allowWalkIn !== false;
   const isRetrospective = mode === "create" && requiresAgenda && serviceHasEnded(selectedScheduledAt, effectiveDuration, clockNow);
   useEffect(() => { setHistoricalDuration(null); }, [scheduledDate, selectedStartMinute, agendaItem?.itemId, expanded]);
   // A scheduled service is a booking (born CONFIRMED, sold on «Finalizar atención»): no sale status to pick.
@@ -824,13 +827,17 @@ export default function SalesChatComposer({
               selectedStartMinute={selectedStartMinute}
               disabled={isReadonly}
               availabilitySaleId={mode === "edit" ? sale?.id : undefined}
-              manualSale={mode === "create"}
+              manualSale={mode === "create" && walkInAllowed}
               durationMin={effectiveDuration || undefined}
               onChange={({ date, startMinute }) => {
                 setScheduledDate(date);
                 setSelectedStartMinute(startMinute);
               }}
             />
+
+            {mode === "create" && !walkInAllowed && !isReadonly && (
+              <p className="text-xs text-slate-500">Este servicio requiere reserva previa: solo se pueden elegir horarios futuros.</p>
+            )}
 
             {SHOW_RETROSPECTIVE_DURATION && isRetrospective && (
               <label className="flex flex-col gap-1 text-xs text-slate-500">

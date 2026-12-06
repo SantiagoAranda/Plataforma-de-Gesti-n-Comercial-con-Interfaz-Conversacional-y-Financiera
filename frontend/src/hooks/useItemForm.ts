@@ -150,6 +150,7 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     setType("PRODUCT");
     setRequiresAppointment(true);
     setAllowWalkIn(false);
+    setAllowWalkIn(false);
     setInventoryMode("NONE");
     setSaleConcept("GOODS");
     setEditingItem(null);
@@ -519,7 +520,7 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
 
 
   const contentProps = {
-    requiresAppointment, setRequiresAppointment,
+    requiresAppointment, setRequiresAppointment, allowWalkIn, setAllowWalkIn,
     tab, setTab, catalog, setCatalog, catalogError,
     priceValue: price && Number.isFinite(Number(price)) ? Number(price) : null,
     durationMinutesInput, setDurationMinutesInput,

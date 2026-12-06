@@ -1138,6 +1138,7 @@ export class SalesService {
               startMinute,
               // Authenticated manual sale: past dates/hours are allowed (history).
               allowPast: true,
+              enforceWalkInPolicy: true,
               historicalDurationMinutes: retrospective ? dto.durationMinutes : undefined,
             });
             // Never complete what has not ended: an in-progress service stays CONFIRMED.

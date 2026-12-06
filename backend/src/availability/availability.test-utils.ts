@@ -13,6 +13,7 @@ export type Fixture = {
   durationMinutes: number | null;
   itemStatus?: string;
   itemType?: string;
+  allowWalkIn?: boolean;
   // Extra items, e.g. a service of another business or a product.
   extraItems?: Array<Record<string, unknown>>;
   anchorDate?: string;
@@ -71,6 +72,7 @@ export function createFakePrisma(fixture: Fixture) {
     status: fixture.itemStatus ?? 'ACTIVE',
     durationMinutes: fixture.durationMinutes,
     visibleInCatalog: true, // DB default (F1.1)
+    allowWalkIn: fixture.allowWalkIn ?? true, // DB default (F1.5)
   };
   const items: any[] = [item, ...(fixture.extraItems ?? [])];
   const windows = fixture.windows.map((w, i) => ({

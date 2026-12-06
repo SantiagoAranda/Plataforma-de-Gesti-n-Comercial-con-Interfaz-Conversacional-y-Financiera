@@ -46,6 +46,8 @@ export type ReserveSlotInput = {
   // Authenticated manual sales only (retrospective registration). Never set by public flows.
   allowPast?: boolean;
   historicalDurationMinutes?: number;
+  // F1.8: a past start is a walk-in; reject it unless the service allows walk-ins.
+  enforceWalkInPolicy?: boolean;
 };
 
 export type SlotIssue = 'OUTSIDE_SCHEDULE' | 'OFF_GRID' | 'BLOCKED' | 'OVERLAP';
@@ -282,12 +284,13 @@ export class AvailabilityService {
 
   /** Authenticated Sales only: historical starts are suggestions, not current availability. */
   async getManualSalesSlots(query: SlotQuery & { date: Date }, historicalDuration = query.durationMinutes) {
-    const item = await this.prisma.item.findFirst({ where: { id: query.itemId, businessId: query.businessId }, select: { requiresAppointment: true } });
+    const item = await this.prisma.item.findFirst({ where: { id: query.itemId, businessId: query.businessId }, select: { requiresAppointment: true, allowWalkIn: true } });
     if (item?.requiresAppointment === false) return [];
     const today = this.businessToday(query.businessId);
     const future = await this.getSlots(query);
     const slots = future.map(time => ({ time, kind: 'AVAILABLE' as 'AVAILABLE' | 'HISTORICAL' }));
-    if (query.date > today.date) return slots;
+    // Without walk-ins only future starts may be booked, so no historical suggestions.
+    if (query.date > today.date || item?.allowWalkIn === false) return slots;
     const duration = historicalDuration;
     if (!isValidDuration(duration)) throw new BadRequestException(RESERVATION_ERRORS.invalidDuration);
     const range = await this.loadRange(this.prisma, query, query.date, query.date);
@@ -395,7 +398,7 @@ export class AvailabilityService {
     await lockItemConfiguration(tx, input.businessId, [input.itemId]);
     const item = await tx.item.findFirst({
       where: { id: input.itemId, businessId: input.businessId },
-      select: { id: true, type: true, status: true, durationMinutes: true, requiresAppointment: true },
+      select: { id: true, type: true, status: true, durationMinutes: true, requiresAppointment: true, allowWalkIn: true },
     });
     if (!item) throw new NotFoundException(RESERVATION_ERRORS.serviceNotFound);
     if (item.type !== 'SERVICE') {
@@ -440,6 +443,10 @@ export class AvailabilityService {
       (date.getTime() === today.date.getTime() && startMinute < today.minute);
     if (isPast && !input.allowPast) {
       throw new BadRequestException(RESERVATION_ERRORS.past);
+    }
+    // Read under the item lock above, so a concurrent permission change is serialized.
+    if (isPast && input.enforceWalkInPolicy && !item.allowWalkIn) {
+      throw new ConflictException({ code: 'WALK_IN_NOT_ALLOWED', message: 'Este servicio requiere reserva previa: no se pueden registrar atenciones con inicio anterior al momento actual.' });
     }
 
     if (input.historicalDurationMinutes != null && (!input.allowPast || !isPast || date.getTime() === today.date.getTime() && endMinute > today.minute)) {

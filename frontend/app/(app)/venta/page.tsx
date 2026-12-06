@@ -238,6 +238,9 @@ function translateKnownSaleError(message: string): string | null {
 
 function getSaleSaveErrorMessage(error: unknown) {
   const apiError = error instanceof AppApiError ? error : null;
+  if (apiError?.details?.code === "WALK_IN_NOT_ALLOWED") {
+    return "Este servicio requiere reserva previa. Elegí un horario futuro o habilitá «Añadir sin cita previa» en Mi negocio.";
+  }
   const backendMessage = apiError?.details?.message;
   const messages = Array.isArray(backendMessage)
     ? backendMessage.filter((message): message is string => typeof message === "string")

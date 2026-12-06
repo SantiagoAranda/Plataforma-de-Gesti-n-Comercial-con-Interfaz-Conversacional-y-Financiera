@@ -19,6 +19,7 @@ const catalog = [
   { id: 'product', name: 'Producto QA', price: 100, type: 'PRODUCT', inventoryMode: 'NONE' },
   { id: 'service90', name: 'Servicio 90 QA', price: 300, type: 'SERVICE', durationMinutes: 90 },
   { id: 'service', name: 'Servicio QA', price: 200, type: 'SERVICE', durationMinutes: 60 },
+  { id: 'nowalkin', name: 'Servicio con cita QA', price: 250, type: 'SERVICE', durationMinutes: 60, requiresAppointment: true, allowWalkIn: false },
 ];
 let fixtureDate = '2099-12-01';
 const component = (defaultExport) => ({ __esModule: true, default: defaultExport });
@@ -29,8 +30,8 @@ const stubs = {
   '@/src/components/shared/ItemSelector': component(({ options, onChange, value }) =>
     h('select', { 'aria-label': 'Ítem QA', value, onChange: e => onChange(e.target.value) },
       h('option', { value: '' }, 'Seleccionar'), ...options.map(i => h('option', { key: i.id, value: i.id }, i.name)))),
-  '@/src/components/reservations/ReservationSlotPicker': component(({ onChange, durationMin }) =>
-    h('button', { type: 'button', 'data-duration': durationMin, onClick: () => onChange({ date: fixtureDate, startMinute: 600 }) }, 'Elegir turno QA')),
+  '@/src/components/reservations/ReservationSlotPicker': component(({ onChange, durationMin, manualSale }) =>
+    h('button', { type: 'button', 'data-duration': durationMin, 'data-manual-sale': String(manualSale), onClick: () => onChange({ date: fixtureDate, startMinute: 600 }) }, 'Elegir turno QA')),
   '@/src/components/shared/PhoneSelector': component(() => null),
   '@/src/components/shared/MunicipalitySelect': component(() => null),
   '@/src/components/shared/ProductOptionSelector': component(() => null),
@@ -163,4 +164,12 @@ test('configured duration follows service changes and remains stable across date
     }
     remove();
   }
+});
+test('F1.8: without walk-ins the picker only offers future availability; legacy services keep history', async () => {
+  await mount(); add('nowalkin');
+  assert.equal(screen.getByRole('button', { name: 'Elegir turno QA' }).dataset.manualSale, 'false');
+  assert.ok(screen.getByText('Este servicio requiere reserva previa: solo se pueden elegir horarios futuros.'));
+  remove(); add('service');
+  assert.equal(screen.getByRole('button', { name: 'Elegir turno QA' }).dataset.manualSale, 'true');
+  assert.equal(screen.queryByText('Este servicio requiere reserva previa: solo se pueden elegir horarios futuros.'), null);
 });

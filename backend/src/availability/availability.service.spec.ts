@@ -235,6 +235,12 @@ describe('AvailabilityService', () => {
       expect(await svc.getManualSalesSlots({ ...query, date: day(PAST) })).toEqual(historical(['10:00']));
     });
 
+    it('F1.8: without walk-ins only future availability is offered', async () => {
+      const svc = service({ durationMinutes: 60, allowWalkIn: false, windows: [win(480, 720, ITEM_ID, TODAY), win(480, 660)] });
+      expect(await svc.getManualSalesSlots({ ...query, date: day(TODAY) })).toEqual([{ time: '11:00', kind: 'AVAILABLE' }]);
+      expect(await svc.getManualSalesSlots({ ...query, date: day(PAST) })).toEqual([]);
+    });
+
     it('today combines past suggestions and unchanged future availability without duplicates', async () => {
       const svc = service({ durationMinutes: 60, windows: [win(480, 720, ITEM_ID, TODAY)] });
       expect(await svc.getManualSalesSlots({ ...query, date: day(TODAY) })).toEqual([

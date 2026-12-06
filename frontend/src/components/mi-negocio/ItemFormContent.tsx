@@ -220,6 +220,8 @@ function TimeSelectAMPM({
 interface ItemFormContentProps {
   requiresAppointment: boolean;
   setRequiresAppointment: (value: boolean) => void;
+  allowWalkIn: boolean;
+  setAllowWalkIn: (value: boolean) => void;
   tab: "data" | "tax" | "qr";
   setTab: (value: "data" | "tax" | "qr") => void;
   catalog: ItemCatalogAttributes;
@@ -546,8 +548,18 @@ export function ItemFormContent(props: ItemFormContentProps) {
           <p className="text-xs text-neutral-600">No se pedirá fecha ni horario al cliente y no ocupa un horario</p>
           {formErrors.price && <p role="alert" className="text-xs text-red-600">{formErrors.price}</p>}
         </div>}
-        {/* F1.8 will add its persisted authorization control here, separated by a border.
-            Do not expose a switch until Sales consumes allowWalkIn. */}
+        {props.requiresAppointment && <div className="flex items-center justify-between gap-4 border-t border-neutral-200 pt-3">
+          <div className="min-w-0">
+            <span id="allow-walk-in-label" className="text-sm font-semibold text-neutral-800">Añadir sin cita previa</span>
+            <p id="allow-walk-in-hint" className="text-xs text-neutral-600">Permite registrar en Ventas atenciones que ya empezaron, sin reserva previa</p>
+          </div>
+          <button type="button" role="switch" aria-labelledby="allow-walk-in-label" aria-describedby="allow-walk-in-hint"
+            aria-checked={props.allowWalkIn}
+            onClick={() => props.setAllowWalkIn(!props.allowWalkIn)}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B3F64] ${props.allowWalkIn ? "bg-[#0B3F64]" : "bg-neutral-300"}`}>
+            <span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none ${props.allowWalkIn ? "translate-x-5" : "translate-x-0"}`} />
+          </button>
+        </div>}
       </section>}
       {(type !== "SERVICE" || props.requiresAppointment) && <div className={`grid gap-4 ${type === "SERVICE" ? "grid-cols-2" : "grid-cols-1"}`}>
         <div className="space-y-2">
