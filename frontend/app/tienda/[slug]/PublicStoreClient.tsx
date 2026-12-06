@@ -1,4 +1,5 @@
 "use client";
+import { formatDuration } from "@/src/lib/formatters";
 import { requiresItemAppointment } from "@/src/lib/itemAppointment";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -2165,7 +2166,7 @@ function ProductCard({
         {requiresItemAppointment(item) && item.durationMinutes && (
           <div className="mt-[2px] text-[11px] font-medium text-neutral-500 flex items-center gap-1">
             <span>🕒</span>
-            <span>{item.durationMinutes / 60} h</span>
+            <span>{formatDuration(item.durationMinutes)}</span>
           </div>
         )}
         {item.description?.trim() ? (
@@ -2346,7 +2347,7 @@ function ProductDetailOverlay({
                     </div>
                     {requiresItemAppointment(item) && item.durationMinutes && (
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                        <span>🕒 Duración: {item.durationMinutes / 60} h</span>
+                        <span>🕒 Duración: {formatDuration(item.durationMinutes)}</span>
                       </div>
                     )}
                   </div>
@@ -2715,7 +2716,7 @@ function ReelLikeProductView({
             </div>
             {requiresItemAppointment(item) && item.durationMinutes && (
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 mt-1">
-                <span>🕒 Duración: {item.durationMinutes / 60} h</span>
+                <span>🕒 Duración: {formatDuration(item.durationMinutes)}</span>
               </div>
             )}
           </div>

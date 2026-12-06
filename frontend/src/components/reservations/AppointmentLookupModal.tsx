@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDuration } from "@/src/lib/formatters";
 import { publicPriceLabel } from "@/src/lib/publicCatalog";
 
 import React, { useState } from "react";
@@ -330,7 +331,7 @@ export default function AppointmentLookupModal({
                       <Clock className="h-4 w-4 text-[#0B3F64] shrink-0" />
                       <span>
                         {minutesToTime(res.startMinute)} – {minutesToTime(res.endMinute)}
-                        {res.item?.durationMinutes && ` (${res.item.durationMinutes} min)`}
+                        {res.item?.durationMinutes && ` (${formatDuration(res.item.durationMinutes)})`}
                       </span>
                     </div>
                     {res.item != null && (

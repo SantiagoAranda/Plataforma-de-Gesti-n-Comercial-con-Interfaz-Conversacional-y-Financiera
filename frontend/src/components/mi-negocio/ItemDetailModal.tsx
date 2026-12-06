@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Edit, Trash2, Tag, Clock, Calendar } from "lucide-react";
 import { ItemImageViewer } from "@/src/components/ui/ItemImageViewer";
-import { formatMoney } from "@/src/lib/formatters";
+import { formatDuration, formatMoney } from "@/src/lib/formatters";
 import { formatFullDate } from "@/src/lib/datetime";
 import { api } from "@/src/lib/api";
 
@@ -256,7 +256,7 @@ export default function ItemDetailModal({ item, open, onClose, onEdit, onDelete,
               <Clock size={14} className="text-neutral-400" />
               <span className="text-[10px] font-medium text-neutral-400 uppercase tracking-widest">Duración estimada:</span>
               <span className="text-sm font-semibold text-neutral-700">
-                {`${displayItem.durationMinutes / 60} h`}
+                {formatDuration(displayItem.durationMinutes)}
               </span>
             </div>
             {activeDays && (

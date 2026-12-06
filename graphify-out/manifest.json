@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "frontend/app/(app)/mi-negocio/page.tsx": {
-    "mtime": 1796400636.3187425,
-    "seen": 1796571750.6169407,
-    "ast_hash": "083e39a3c876c57ffc92d5fe276b1e06",
+    "mtime": 1796594270.986832,
+    "seen": 1796594557.2120614,
+    "ast_hash": "9f93660f9086f748a3371c57732cfade",
     "semantic_hash": ""
   },
   "frontend/app/(app)/movimientos/page.tsx": {
@@ -1530,9 +1530,9 @@
     "semantic_hash": ""
   },
   "frontend/app/(app)/tienda/page.tsx": {
-    "mtime": 1796400636.323746,
-    "seen": 1796571750.6179388,
-    "ast_hash": "93e17b9784fc5e4117bb3523919b291d",
+    "mtime": 1796594270.9665868,
+    "seen": 1796594557.2120614,
+    "ast_hash": "91c7066d8a2ada9d4b49da827ec38804",
     "semantic_hash": ""
   },
   "frontend/app/(app)/venta/page.tsx": {
@@ -1632,9 +1632,9 @@
     "semantic_hash": ""
   },
   "frontend/app/tienda/[slug]/PublicStoreClient.tsx": {
-    "mtime": 1796400636.3343327,
-    "seen": 1796571750.6209404,
-    "ast_hash": "2ad4ce685f5e1d97dfb3060df4849390",
+    "mtime": 1796594270.968596,
+    "seen": 1796594557.217568,
+    "ast_hash": "42a0236437ee7b031f4ffcf8398e0f7a",
     "semantic_hash": ""
   },
   "frontend/app/tienda/[slug]/page.tsx": {
@@ -2040,21 +2040,21 @@
     "semantic_hash": "dec6bcafcaec92849366ad07715dfec5"
   },
   "frontend/src/components/mi-negocio/ItemCard.tsx": {
-    "mtime": 1796400636.341881,
-    "seen": 1796571750.6379406,
-    "ast_hash": "5d6dc089547cb8f4c3d2409d889780d5",
+    "mtime": 1796594270.9651093,
+    "seen": 1796594557.2376068,
+    "ast_hash": "a957bb5e08b70910c4407179f18eaceb",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemDetailModal.tsx": {
-    "mtime": 1796400636.3460898,
-    "seen": 1796571750.6379406,
-    "ast_hash": "f17083165ba28357e606cba7cac3895c",
+    "mtime": 1796594270.9651093,
+    "seen": 1796594557.2376068,
+    "ast_hash": "f2301e18796cc077d10d1160c0b1c176",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormContent.tsx": {
-    "mtime": 1796577481.7131066,
-    "seen": 1796587356.1729472,
-    "ast_hash": "87ea95fbc04b2beac06db328cc306e5a",
+    "mtime": 1796594492.2400916,
+    "seen": 1796594557.2376068,
+    "ast_hash": "c115bf2f2b97d1c9663768b4e1d672ab",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormModal.tsx": {
@@ -2160,9 +2160,9 @@
     "semantic_hash": "2c37f7702148e9a054f20134efa65a49"
   },
   "frontend/src/components/reservations/AppointmentLookupModal.tsx": {
-    "mtime": 1796400636.3540397,
-    "seen": 1796571750.6419408,
-    "ast_hash": "c3418c11a3a09a9ffd408367a7010b12",
+    "mtime": 1796594270.9695938,
+    "seen": 1796594557.2426171,
+    "ast_hash": "1f9f688573950966fcd5ed7925ee57d2",
     "semantic_hash": ""
   },
   "frontend/src/components/reservations/ReservationDrawer.tsx": {
@@ -2172,9 +2172,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/reservations/ReservationSlotPicker.tsx": {
-    "mtime": 1794842308.1670256,
-    "seen": 1794929653.40473,
-    "ast_hash": "07adfd6665042a4afbc8511e21be36dd",
+    "mtime": 1796594270.968596,
+    "seen": 1796594557.2436173,
+    "ast_hash": "66bdb8c56428df6f00c32102f79786d3",
     "semantic_hash": ""
   },
   "frontend/src/components/sales/ElectronicInvoiceConfirmModal.tsx": {
@@ -2238,9 +2238,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/sales/SalesChatComposer.tsx": {
-    "mtime": 1796577559.747684,
-    "seen": 1796587356.1808252,
-    "ast_hash": "4d93707d86fae9d520277f911ff44b03",
+    "mtime": 1796594270.9705927,
+    "seen": 1796594557.2456167,
+    "ast_hash": "23f0961f39930ccf78eb32afa3dce531",
     "semantic_hash": ""
   },
   "frontend/src/components/sales/SalesFilterModal.tsx": {
@@ -2556,10 +2556,10 @@
     "semantic_hash": "0bb21bb11ff3732900db803a272d4966"
   },
   "frontend/src/lib/formatters.ts": {
-    "mtime": 1787320012.7602062,
-    "seen": 1794172669.428216,
-    "ast_hash": "34d6874c9b3bf4ce028619626e8c78a6",
-    "semantic_hash": "34d6874c9b3bf4ce028619626e8c78a6"
+    "mtime": 1796594270.9369824,
+    "seen": 1796594557.2616987,
+    "ast_hash": "7e7fe464f8a37689522b03492900303c",
+    "semantic_hash": ""
   },
   "frontend/src/lib/home/moduleActivity.ts": {
     "mtime": 1794842308.1771176,
@@ -3966,9 +3966,9 @@
     "semantic_hash": ""
   },
   "frontend/src/hooks/useItemForm.test.cjs": {
-    "mtime": 1796577589.759615,
-    "seen": 1796587356.1884573,
-    "ast_hash": "863f76fa9ae05afa7a2df38e67ec3949",
+    "mtime": 1796594270.987831,
+    "seen": 1796594557.2546506,
+    "ast_hash": "17b2030d5fd6bd09cd8ce4851f184dbd",
     "semantic_hash": ""
   },
   "frontend/src/hooks/useItemForm.ts": {

@@ -1,5 +1,6 @@
 "use client";
 
+import toast from "react-hot-toast";
 import { useState, useEffect, useCallback, useRef, useMemo, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -32,6 +33,8 @@ import {
   getRelativeBusinessDayLabel,
 } from "@/src/lib/businessDate";
 
+const notify = (notice: { message: string; type: "success" | "error" }) => toast[notice.type](notice.message);
+
 function MiNegocioPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -56,10 +59,6 @@ function MiNegocioPageContent() {
   >({});
   const [loading, setLoading] = useState(true);
   const [itemForDetail, setItemForDetail] = useState<Item | null>(null);
-  const [toast, setToast] = useState<{
-    message: string;
-    type: "success" | "error";
-  } | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
   const [searchQuery, setSearchQuery] = useState("");
@@ -75,7 +74,7 @@ function MiNegocioPageContent() {
       ? prev.map((item) => item.id === savedItem.id ? savedItem : item)
       : [savedItem, ...prev]);
     shouldStickToBottomRef.current = true;
-  }, setToast);
+  }, notify);
   const { composerMode, type, description, setDescription, week, isSubmitting, handleToggleComposer, handleStartEdit, handleSend } = form;
   const hasModalSurfaceOpen = Boolean(itemForDetail || deleteId);
 
@@ -126,15 +125,6 @@ function MiNegocioPageContent() {
     setVisibleCount(12);
     fetchItems(true);
   }, [fetchItems]);
-
-  useEffect(() => {
-    if (toast) {
-      const timer = setTimeout(() => {
-        setToast(null);
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [toast]);
 
   const filteredItems = items.filter((item) => {
     if (!searchQuery.trim()) return true;
@@ -191,10 +181,10 @@ function MiNegocioPageContent() {
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       invalidateCache("mi-negocio:items:ACTIVE");
       invalidateCache("home:businessActivity");
-      setToast({ message: "Item eliminado", type: "success" });
+      notify({ message: "Item eliminado", type: "success" });
     } catch (err) {
       console.error(err);
-      setToast({ message: "Error al eliminar", type: "error" });
+      notify({ message: "Error al eliminar", type: "error" });
     }
   };
 
@@ -424,14 +414,6 @@ function MiNegocioPageContent() {
         </button>
       )}
 
-      {toast && (
-        <div
-          className={`fixed bottom-24 left-1/2 -translate-x-1/2 text-white text-[10px] font-bold uppercase tracking-widest px-6 py-3 rounded-full shadow-2xl animate-in slide-in-from-bottom-4 duration-300 z-[10001] ${toast.type === "success" ? "bg-green-600 shadow-green-100" : "bg-red-600 shadow-red-100"
-            }`}
-        >
-          {toast.message}
-        </div>
-      )}
     </div>
   );
 }

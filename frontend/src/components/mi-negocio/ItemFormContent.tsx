@@ -1,9 +1,11 @@
 "use client";
+import { formatDuration } from "@/src/lib/formatters";
 import { Item, ItemCatalogAttributes } from "@/src/types/item";
 import { ItemCatalogFields } from "./ItemCatalogFields";
 
 
-import { X, Clock, ChevronDown, Check } from "lucide-react";
+import { durationInMinutes } from "@/src/lib/itemForm";
+import { CalendarDays, History, X, Clock, ChevronDown, Check } from "lucide-react";
 import { CustomSelect, CustomSelectOption } from "@/src/components/ui/CustomSelect";
 import { useState } from "react";
 import { useTaxSettings } from "@/src/hooks/useTaxSettings";
@@ -309,6 +311,8 @@ export function ItemFormContent(props: ItemFormContentProps) {
   const { tab, setTab } = props;
   const { taxSettingsEnabled } = useTaxSettings();
 
+  const [editingMinutes, setEditingMinutes] = useState(false);
+  const selectedMinutes = durationInMinutes(durationInput, props.durationMinutesInput);
   const totalImages = existingImages.length + newImages.length;
   const [badgeIndex, setBadgeIndex] = useState<0 | 1>(0);
 
@@ -533,25 +537,26 @@ export function ItemFormContent(props: ItemFormContentProps) {
       </div>
 
       {/* PRECIO + DURACION */}
-      {type === "SERVICE" && <section className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 space-y-3">
+      {type === "SERVICE" && <section className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm space-y-3">
         <div className="flex items-center justify-between gap-4">
-          <span id="requires-appointment-label" className="text-sm font-semibold text-neutral-800">Requiere agenda</span>
-          <button type="button" role="switch" aria-labelledby="requires-appointment-label"
+          <CalendarDays aria-hidden="true" size={20} className="shrink-0 text-[#0B3F64]" />
+          <div className="min-w-0 flex-1">
+            <span id="requires-appointment-label" className="text-sm font-semibold text-neutral-800">Requiere agenda</span>
+            <p id="requires-appointment-hint" className="text-xs text-neutral-600">{props.requiresAppointment ? "El cliente reserva un turno dentro de tu horario" : "Servicio sin cita, como una asesoría"}</p>
+          </div>
+          <button type="button" role="switch" aria-labelledby="requires-appointment-label" aria-describedby="requires-appointment-hint"
             aria-checked={props.requiresAppointment}
             onClick={() => { props.setRequiresAppointment(!props.requiresAppointment); setFormErrors(p => ({ ...p, schedule: undefined, duration: undefined })); }}
             className={`relative h-7 w-12 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B3F64] ${props.requiresAppointment ? "bg-[#0B3F64]" : "bg-neutral-300"}`}>
             <span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none ${props.requiresAppointment ? "translate-x-5" : "translate-x-0"}`} />
           </button>
         </div>
-        {!props.requiresAppointment && <div className="space-y-1">
-          <p className="text-sm font-medium text-neutral-800">Servicio sin cita</p>
-          <p className="text-xs text-neutral-600">No se pedirá fecha ni horario al cliente y no ocupa un horario</p>
-          {formErrors.price && <p role="alert" className="text-xs text-red-600">{formErrors.price}</p>}
-        </div>}
+        {!props.requiresAppointment && formErrors.price && <p role="alert" className="text-xs text-red-600">{formErrors.price}</p>}
         {props.requiresAppointment && <div className="flex items-center justify-between gap-4 border-t border-neutral-200 pt-3">
-          <div className="min-w-0">
+          <History aria-hidden="true" size={20} className="shrink-0 text-[#0B3F64]" />
+          <div className="min-w-0 flex-1">
             <span id="allow-walk-in-label" className="text-sm font-semibold text-neutral-800">Añadir sin cita previa</span>
-            <p id="allow-walk-in-hint" className="text-xs text-neutral-600">Permite registrar en Ventas atenciones que ya empezaron, sin reserva previa</p>
+            <p id="allow-walk-in-hint" className="text-xs text-neutral-600">{props.allowWalkIn ? "Podrás añadirlo en Ventas al terminar la jornada, aunque no se haya agendado antes" : "En Ventas solo se podrá añadir si antes se agendó una cita"}</p>
           </div>
           <button type="button" role="switch" aria-labelledby="allow-walk-in-label" aria-describedby="allow-walk-in-hint"
             aria-checked={props.allowWalkIn}
@@ -561,7 +566,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
           </button>
         </div>}
       </section>}
-      {(type !== "SERVICE" || props.requiresAppointment) && <div className={`grid gap-4 ${type === "SERVICE" ? "grid-cols-2" : "grid-cols-1"}`}>
+      {(type !== "SERVICE" || props.requiresAppointment) && <div className={`@container grid gap-4 ${type === "SERVICE" ? "grid-cols-2" : "grid-cols-1"}`}>
         <div className="space-y-2">
           <label className="text-[10px] font-medium uppercase tracking-widest text-neutral-400">Precio</label>
           <div className={`flex items-center rounded-2xl border px-4 h-[48px] shadow-sm transition ${formErrors.price ? "border-red-300 bg-red-50" : "border-neutral-100 bg-white"}`}>
@@ -578,30 +583,38 @@ export function ItemFormContent(props: ItemFormContentProps) {
           {formErrors.price && <p className="text-[10px] font-medium text-red-500 uppercase">{formErrors.price}</p>}
         </div>
 
-        {type === "SERVICE" && <div className="space-y-2">
-          <p className="text-xs font-medium text-slate-500">Duración</p>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-xs text-slate-500">Horas
-              <input type="number" min="0" step="1" value={durationInput}
-                onChange={e => { setDurationInput(e.target.value); setFormErrors(p => ({ ...p, duration: undefined })); }}
-                className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-900" />
-            </label>
-            <label className="text-xs text-slate-500">Minutos
-              <input type="number" min="0" max="59" step="1" value={props.durationMinutesInput}
-                onChange={e => { props.setDurationMinutesInput(e.target.value); setFormErrors(p => ({ ...p, duration: undefined })); }}
-                className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-900" />
-            </label>
+        {type === "SERVICE" && <>
+          <div className="min-w-0 space-y-2">
+            <span id="duration-label" className="text-[10px] font-medium uppercase tracking-widest text-neutral-400">Duración</span>
+            <div role="group" aria-labelledby="duration-label" className={`flex h-12 items-center rounded-2xl border bg-white px-2 shadow-sm focus-within:border-[#0B3F64] ${formErrors.duration ? "border-red-300" : "border-neutral-100"}`}>
+              <label className="flex min-w-0 flex-1 items-center justify-center gap-1 text-xs text-neutral-500">
+                <input aria-label="Horas" type="number" inputMode="numeric" min="0" step="1" value={durationInput}
+                  onChange={e => { setDurationInput(e.target.value); setFormErrors(p => ({ ...p, duration: undefined })); }}
+                  className="min-w-0 w-8 text-right text-sm font-semibold text-neutral-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+                H
+              </label>
+              <label className="flex min-w-0 flex-1 items-center justify-center gap-1 border-l border-neutral-200 text-xs text-neutral-500">
+                <input aria-label="Minutos" type="number" inputMode="numeric" min="0" max="59" step="1"
+                  value={editingMinutes || !props.durationMinutesInput ? props.durationMinutesInput : props.durationMinutesInput.padStart(2, "0")}
+                  onFocus={e => { setEditingMinutes(true); e.target.select(); }} onBlur={() => setEditingMinutes(false)}
+                  onChange={e => { props.setDurationMinutesInput(e.target.value); setFormErrors(p => ({ ...p, duration: undefined })); }}
+                  className="min-w-0 w-6 text-right text-sm font-semibold text-neutral-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+                MIN
+              </label>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {[15, 30, 45, 60, 90, 120].map(minutes => <button type="button" key={minutes}
-              onClick={() => { setDurationInput(String(Math.floor(minutes / 60))); props.setDurationMinutesInput(String(minutes % 60)); setFormErrors(p => ({ ...p, duration: undefined })); }}
-              className="rounded-full bg-slate-100 px-2.5 py-1.5 text-xs text-slate-600">{minutes} min</button>)}
+          <div className="col-span-2 min-w-0 space-y-2 @min-[44rem]:col-span-1 @min-[44rem]:col-start-2">
+            <div className="flex flex-wrap gap-1">
+              {[15, 30, 45, 60, 90, 120].map(minutes => <button type="button" key={minutes}
+                onClick={() => { setDurationInput(String(Math.floor(minutes / 60))); props.setDurationMinutesInput(String(minutes % 60)); setFormErrors(p => ({ ...p, duration: undefined })); }}
+                aria-pressed={selectedMinutes === minutes}
+                className="whitespace-nowrap rounded-full bg-slate-100 px-1.5 py-1.5 text-[11px] text-slate-700 sm:px-2 sm:text-xs aria-pressed:bg-[#0B3F64] aria-pressed:text-white">{formatDuration(minutes)}</button>)}
+            </div>
+            {selectedMinutes !== null && <p className="text-xs text-neutral-600">Cada reserva ocupa {formatDuration(selectedMinutes)} de tu agenda</p>}
+            {formErrors.duration && <p role="alert" className="text-xs text-red-600">{formErrors.duration}</p>}
           </div>
-          {formErrors.duration && <p role="alert" className="text-xs text-red-600">{formErrors.duration}</p>}
-        </div>}
-      </div>
-
-      }
+        </>}
+      </div>}
       {/* INVENTARIO (PRODUCT ONLY) */}
       {type === "PRODUCT" && (
         <div className="space-y-2">

@@ -1,4 +1,5 @@
 "use client";
+import { formatDuration } from "@/src/lib/formatters";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { Building2, Check, ChevronDown, FileText, ShoppingBag, Trash2, Plus, User, X, Search, Send } from "lucide-react";
 import { requiresItemAppointment } from "@/src/lib/itemAppointment";
@@ -868,7 +869,7 @@ export default function SalesChatComposer({
             )}
             {!isRetrospective && !isReadonly && items[0]?.durationMin && (
               <p className="px-1 text-[11px] font-semibold text-emerald-700">
-                Duración: {items[0].durationMin} min
+                Duración: {formatDuration(items[0].durationMin)}
               </p>
             )}
           </div>

@@ -27,3 +27,10 @@ export function truncateText(text: string, limit = 90): string {
   if (text.length <= limit) return text;
   return text.slice(0, limit).trim() + "...";
 }
+
+export function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  if (hours === 0) return `${remainder} min`;
+  return remainder ? `${hours} h ${remainder} min` : `${hours} h`;
+}

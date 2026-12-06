@@ -350,16 +350,28 @@ function CategoryHarness({start,recentItems}){
    React.createElement("button",{onClick:form.handleSend},"Guardar prueba"));
 }
 const storageWrites=()=>{const calls=[];const original=window.localStorage.setItem;window.localStorage.setItem=function(...a){calls.push(a);return original.apply(this,a);};return {calls,restore:()=>{window.localStorage.setItem=original;}};};
-test('F1.5 switch hides and restores price and weekly controls without a functional F1.8 control',async()=>{
+test('F1.5 switch hides and restores price and weekly controls and F1.8 walk-in settings',async()=>{
  const start={...item,type:'SERVICE',inventoryMode:'NONE',durationMinutes:95,schedule:[{weekday:'MON',startMinute:480,endMinute:720}]};
  apiHandler=async()=>structuredClone(start);
  render(React.createElement(CategoryHarness,{start}));
  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Abrir edición'})));
  const toggle=screen.getByRole('switch',{name:'Requiere agenda'});
  assert.equal(toggle.getAttribute('aria-checked'),'true');assert.ok(screen.getByText('Disponibilidad semanal'));
+ assert.ok(screen.getByText('El cliente reserva un turno dentro de tu horario'));
+ const walkIn=screen.getByRole('switch',{name:'Añadir sin cita previa'});
+ assert.ok(screen.getByText('Podrás añadirlo en Ventas al terminar la jornada, aunque no se haya agendado antes'));
+ fireEvent.click(walkIn);
+ assert.ok(screen.getByText('En Ventas solo se podrá añadir si antes se agendó una cita'));
+ for(const label of ['15 min','30 min','45 min','1 h','1 h 30 min','2 h']){
+   fireEvent.click(screen.getByRole('button',{name:label}));
+   assert.ok(screen.getByText(`Cada reserva ocupa ${label} de tu agenda`));
+ }
+ fireEvent.change(screen.getByLabelText('Horas'),{target:{value:'1'}});
+ fireEvent.change(screen.getByLabelText('Minutos'),{target:{value:'53'}});
+ assert.ok(screen.getByText('Cada reserva ocupa 1 h 53 min de tu agenda'));
  fireEvent.click(toggle);
- assert.equal(toggle.getAttribute('aria-checked'),'false');assert.ok(screen.getByText('Servicio sin cita'));
- assert.ok(screen.getByText('No se pedirá fecha ni horario al cliente y no ocupa un horario'));
+ assert.equal(toggle.getAttribute('aria-checked'),'false');assert.ok(screen.getByText('Servicio sin cita, como una asesoría'));
+ assert.equal(screen.queryByText(/No se pedirá fecha ni horario/),null);
  assert.equal(screen.queryByText('Precio'),null);assert.equal(screen.queryByText('Disponibilidad semanal'),null);
  assert.equal(screen.queryByRole('switch',{name:'Añadir sin cita previa'}),null);
  fireEvent.click(toggle);assert.ok(screen.getByText('Precio'));assert.ok(screen.getByText('Disponibilidad semanal'));

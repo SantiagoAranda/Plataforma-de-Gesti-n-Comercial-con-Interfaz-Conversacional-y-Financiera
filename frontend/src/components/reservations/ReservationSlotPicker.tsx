@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDuration } from "@/src/lib/formatters";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "@/src/lib/api";
@@ -283,7 +284,7 @@ export default function ReservationSlotPicker({
           {durationMin && (
             <>
               <span className="text-slate-500 font-medium">Duración</span>
-              <span className="text-slate-800 font-semibold text-right">{durationMin} min</span>
+              <span className="text-slate-800 font-semibold text-right">{formatDuration(durationMin)}</span>
             </>
           )}
         </div>

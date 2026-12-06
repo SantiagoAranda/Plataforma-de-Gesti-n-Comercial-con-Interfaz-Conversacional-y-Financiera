@@ -7,7 +7,7 @@ import { getCached } from "@/src/lib/cache";
 
 import { SelectableCard } from "@/src/components/shared/selection/SelectableCard";
 import { ItemImageViewer } from "@/src/components/ui/ItemImageViewer";
-import { formatMoney, truncateText } from "@/src/lib/formatters";
+import { formatDuration, formatMoney, truncateText } from "@/src/lib/formatters";
 import { formatCompactDate } from "@/src/lib/datetime";
 
 import { useRouter } from "next/navigation";
@@ -222,7 +222,7 @@ function ItemCardComponent({ item, onEdit, onDelete, onView, recipeLineCount = 0
             <div className="flex items-center justify-between gap-1.5 w-full text-[10px] font-medium">
               <div className="flex items-center gap-1.5 text-neutral-500">
                 <span>🕒</span>
-                <span>{item.durationMinutes ? `${item.durationMinutes / 60} h` : "0 h"}</span>
+                <span>{formatDuration(item.durationMinutes ?? 0)}</span>
               </div>
               {activeDays && (
                 <span className="text-neutral-700 font-semibold italic">
