@@ -475,11 +475,13 @@ function scheduleHarness(start){
  const open=async()=>act(async()=>fireEvent.click(screen.getByRole('button',{name:'Abrir edición'})));
  const save=async()=>act(async()=>fireEvent.click(screen.getByRole('button',{name:'Guardar prueba'})));
  const full={LU:'Lunes',MA:'Martes',MI:'Miércoles',JU:'Jueves',VI:'Viernes','SÁ':'Sábado',DO:'Domingo'};
- const chip=name=>screen.getByRole('button',{name:new RegExp(`^${full[name]}(, activo)?$`)});
- const state=name=>{const c=chip(name);return c.getAttribute('aria-pressed')==='true'?'selected':c.getAttribute('aria-label').endsWith(', activo')?(c.querySelector('span[aria-hidden]')?'dot':'active-no-dot'):(c.querySelector('span[aria-hidden]')?'inactive-dot':'off');};
+ const chip=name=>screen.getByRole('button',{name:new RegExp(`^${full[name]}, (activo|día libre)$`)});
+ // selected = blue (active), selected-free = selected but still a day off; dot/off for the rest.
+ const state=name=>{const c=chip(name),active=c.getAttribute('aria-label').endsWith(', activo'),dot=!!c.querySelector('span[aria-hidden]');if(c.getAttribute('aria-pressed')==='true')return active?'selected':'selected-free';return active?(dot?'dot':'active-no-dot'):(dot?'inactive-dot':'off');};
+ const dayOff=()=>screen.getByRole('button',{name:'Día libre'});
  // Shown ranges of the day being edited, as the 12 h selector displays them.
  const shown=()=>{const h=screen.getAllByLabelText('Hora'),m=screen.getAllByLabelText('Minuto');return h.map((x,i)=>`${x.value.padStart(2,'0')}:${m[i].value.padStart(2,'0')}`);};
- return {bodies,open,save,chip,state,shown};
+ return {bodies,open,save,chip,state,shown,dayOff};
 }
 const exact=[{weekday:'MON',startMinute:485,endMinute:725},{weekday:'MON',startMinute:877,endMinute:1075}];
 test('F1.6-A exact minutes: 08:05 and 14:37 are shown as saved and survive editing other fields and a minute change',async()=>{
@@ -506,22 +508,50 @@ test('F1.6-A day chips: the edited day is blue, other active days show a dot, in
  assert.deepEqual(['LU','JU','VI'].map(state),['dot','selected','dot']);assert.deepEqual(shown(),['10:00','03:00']);
  fireEvent.click(chip('VI'));
  assert.deepEqual(['LU','JU','VI'].map(state),['dot','dot','selected']);
+ // Arrows walk every day; landing on a day off only selects it.
  fireEvent.click(screen.getByRole('button',{name:'Día siguiente'}));
- assert.equal(state('LU'),'selected');
+ assert.deepEqual(['VI','SÁ'].map(state),['dot','selected-free']);
+});
+test('F1.6-A selecting a day off keeps it off; only «Día libre» reactivates it, with its kept draft ranges',async()=>{
+ const start={...item,type:'SERVICE',inventoryMode:'NONE',durationMinutes:60,requiresAppointment:true,schedule:[...exact,{weekday:'FRI',startMinute:540,endMinute:600}]};
+ const {bodies,open,save,chip,state,shown,dayOff}=scheduleHarness(start);
+ await open();
+ fireEvent.click(chip('VI'));fireEvent.click(dayOff());
+ assert.equal(state('VI'),'selected-free');assert.equal(dayOff().getAttribute('aria-pressed'),'true');
+ fireEvent.click(chip('LU'));fireEvent.click(chip('MA'));fireEvent.click(chip('VI'));
+ assert.deepEqual(['LU','MA','VI'].map(state),['dot','off','selected-free']);
+ assert.equal(screen.getByRole('button',{name:'Viernes, día libre'}).getAttribute('aria-pressed'),'true');
+ assert.equal(screen.queryAllByLabelText('Hora').length,0);
+ assert.equal(screen.getByRole('button',{name:'Copiar a todos los días'}).disabled,true);
+ // The explicit toggle brings Friday back with its kept 09:00–10:00 draft; toggled off again it is not sent.
+ fireEvent.click(dayOff());assert.equal(state('VI'),'selected');assert.deepEqual(shown(),['09:00','10:00']);
+ fireEvent.click(dayOff());
+ await save();
+ assert.deepEqual(bodies[0].schedule,exact);
+ await open();
+ fireEvent.click(chip('MA'));assert.equal(state('MA'),'selected-free');
+ await save();
+ assert.deepEqual(bodies[1].schedule,exact);
+ await open();
+ fireEvent.click(chip('MA'));fireEvent.click(dayOff());assert.equal(state('MA'),'selected');
+ await save();
+ assert.deepEqual(bodies[2].schedule,[...exact,{weekday:'TUE',startMinute:480,endMinute:720}]);
 });
 test('F1.6-A «Copiar a seleccionados» copies exact minutes to active days only, keeps days off, shows no message, persists',async()=>{
  const start={...item,type:'SERVICE',inventoryMode:'NONE',durationMinutes:60,requiresAppointment:true,schedule:[...exact,{weekday:'WED',startMinute:600,endMinute:900},{weekday:'FRI',startMinute:540,endMinute:600}]};
- const {bodies,open,save,chip,state,shown}=scheduleHarness(start);
+ const {bodies,open,save,chip,state,shown,dayOff}=scheduleHarness(start);
  await open();
- fireEvent.click(chip('VI'));fireEvent.click(screen.getByRole('button',{name:'Día libre'}));
- assert.equal(state('VI'),'off');assert.equal(state('LU'),'selected');
+ fireEvent.click(chip('VI'));fireEvent.click(dayOff());
+ assert.equal(state('VI'),'selected-free');
+ fireEvent.click(chip('LU'));assert.equal(state('VI'),'off');
  fireEvent.click(screen.getByRole('button',{name:'Copiar a seleccionados'}));
  assert.equal(screen.queryByRole('status'),null);assert.equal(screen.queryByText(/Horario copiado/),null);assert.equal(screen.queryByRole('button',{name:'Deshacer'}),null);
  assert.deepEqual(['LU','MA','MI','VI'].map(state),['selected','off','dot','off']);
  fireEvent.click(chip('MI'));assert.deepEqual(shown(),['08:05','12:05','02:37','05:55']);
- // Friday is reactivated with its own kept draft, untouched by the copy.
- fireEvent.click(chip('VI'));assert.deepEqual(shown(),['09:00','10:00']);
- fireEvent.click(screen.getByRole('button',{name:'Día libre'}));
+ // Friday stays off when selected; reactivating it shows its own kept draft, untouched by the copy.
+ fireEvent.click(chip('VI'));assert.equal(state('VI'),'selected-free');
+ fireEvent.click(dayOff());assert.deepEqual(shown(),['09:00','10:00']);
+ fireEvent.click(dayOff());
  await save();
  assert.deepEqual(bodies[0].schedule,[...exact,...exact.map(w=>({...w,weekday:'WED'}))]);
  await open();
@@ -542,13 +572,14 @@ test('F1.6-A «Copiar a todos los días» activates the other six days with exac
 });
 test('F1.6-A day off keeps its ranges; «Copiar a seleccionados» needs another active day; all days off is rejected before saving',async()=>{
  const start={...item,type:'SERVICE',inventoryMode:'NONE',durationMinutes:60,requiresAppointment:true,schedule:[{weekday:'MON',startMinute:480,endMinute:720}]};
- const {bodies,open,save,chip}=scheduleHarness(start);
+ const {bodies,open,save,chip,state,dayOff}=scheduleHarness(start);
  await open();
  assert.equal(screen.getByRole('button',{name:'Copiar a seleccionados'}).disabled,true);
- fireEvent.click(screen.getByRole('button',{name:'Día libre'}));
+ fireEvent.click(dayOff());
  await save();
  assert.equal(bodies.length,0);assert.ok(screen.getByText('Selecciona al menos un día con horario'));
- fireEvent.click(chip('LU'));await save();
+ fireEvent.click(chip('LU'));assert.equal(state('LU'),'selected-free');
+ fireEvent.click(dayOff());await save();
  assert.deepEqual(bodies[0].schedule,start.schedule);
 });
 test('F1.6-A legacy business hours stay inherited on edit and only become own after «Usar como horario propio»',async()=>{

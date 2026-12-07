@@ -5,7 +5,7 @@ import { ItemCatalogFields } from "./ItemCatalogFields";
 
 
 import { durationInMinutes } from "@/src/lib/itemForm";
-import { CalendarDays, History, X, Clock, ChevronDown, Check, Copy } from "lucide-react";
+import { CalendarDays, History, X, ChevronDown, Check, Copy } from "lucide-react";
 import { CustomSelect, CustomSelectOption } from "@/src/components/ui/CustomSelect";
 import { useState } from "react";
 import { useTaxSettings } from "@/src/hooks/useTaxSettings";
@@ -332,17 +332,12 @@ export function ItemFormContent(props: ItemFormContentProps) {
   const setCurrentBadgeText = badgeIndex === 0 ? props.setBadgeText1 : props.setBadgeText2;
   const currentPlaceholder = badgeIndex === 0 ? "Ej: POP" : "Ej: Nuevo";
 
-  const setDay = (i: number, active: boolean) => {
-    const c = setDayActive(week, i, active);
-    setWeek(c);
-    if (!active && i === currentDayIndex) {
-      const next = c.findIndex(d => d.active);
-      if (next !== -1) setCurrentDayIndex(next);
-    } else if (active && c.filter(d => d.active).length === 1) {
-      setCurrentDayIndex(i);
-    }
+  // Only «Día libre» changes availability; selecting a day never does. Draft ranges are kept either way.
+  const toggleDayOff = () => {
+    setWeek(setDayActive(week, currentDayIndex, !week[currentDayIndex].active));
     setFormErrors(p => ({ ...p, schedule: undefined }));
   };
+  const moveDay = (step: number) => setCurrentDayIndex((currentDayIndex + step + week.length) % week.length);
   const applyCopy = (target: "all" | "active") => {
     setWeek(copyDay(week, currentDayIndex, target));
     setFormErrors(p => ({ ...p, schedule: undefined }));
@@ -350,7 +345,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
 
   const activeDay = week[currentDayIndex];
   let hasOverlapError = false;
-  if (activeDay && activeDay.ranges.length === 2) {
+  if (activeDay && activeDay.active && activeDay.ranges.length === 2) {
     const t1s = activeDay.ranges[0].start.split(":");
     const t1e = activeDay.ranges[0].end.split(":");
     const t2s = activeDay.ranges[1].start.split(":");
@@ -728,16 +723,17 @@ export function ItemFormContent(props: ItemFormContentProps) {
           ) : (<>
           <div className="flex justify-between gap-1">
             {week.map((day, i) => {
-              const selected = day.active && i === currentDayIndex;
+              const selected = i === currentDayIndex;
               return (
                 <button
                   key={day.day}
                   type="button"
                   aria-pressed={selected}
-                  aria-label={`${day.day}${day.active ? ", activo" : ""}`}
-                  // A chip edits its day; an inactive day is activated with its kept ranges. «Día libre» deactivates.
-                  onClick={() => { if (!day.active) setDay(i, true); setCurrentDayIndex(i); }}
-                  className={`relative flex-1 h-9 rounded-xl text-[10px] font-medium transition ${selected ? "bg-[#0B3F64] text-white shadow-md shadow-[#0B3F64]/20" : day.active ? "bg-neutral-100 text-neutral-700" : "bg-neutral-100 text-neutral-400"}`}
+                  aria-label={`${day.day}, ${day.active ? "activo" : "día libre"}`}
+                  onClick={() => setCurrentDayIndex(i)}
+                  className={`relative flex-1 h-9 rounded-xl text-[10px] font-medium transition ${selected
+                    ? day.active ? "bg-[#0B3F64] text-white shadow-md shadow-[#0B3F64]/20" : "bg-white text-[#0B3F64] ring-2 ring-inset ring-[#0B3F64]"
+                    : day.active ? "bg-neutral-100 text-neutral-700" : "bg-neutral-100 text-neutral-400"}`}
                 >
                   {day.active && !selected && (
                     <span aria-hidden="true" className="absolute top-1 left-1/2 -translate-x-1/2 size-1.5 rounded-full bg-[#0B3F64]" />
@@ -748,24 +744,12 @@ export function ItemFormContent(props: ItemFormContentProps) {
             })}
           </div>
 
-          {!week.some(d => d.active) ? (
-            <div className="flex flex-col items-center justify-center py-8 bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
-              <Clock size={20} className="text-neutral-300 mb-2" />
-              <p className="text-[10px] font-medium text-neutral-400 uppercase tracking-widest">Selecciona un día</p>
-            </div>
-          ) : (
             <div className="space-y-3">
               {/* 1. Bloque de Navegación de Días */}
               <div className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg p-2 font-semibold text-gray-700">
                 <button
                   type="button"
-                  onClick={() => {
-                    const activeIndices = week.map((d, i) => d.active ? i : -1).filter(i => i !== -1);
-                    if (activeIndices.length <= 1) return;
-                    const pos = activeIndices.indexOf(currentDayIndex);
-                    setCurrentDayIndex(activeIndices[(pos - 1 + activeIndices.length) % activeIndices.length]);
-                  }} 
-                  disabled={week.filter(d => d.active).length <= 1} 
+                  onClick={() => moveDay(-1)}
                   className="p-2 hover:bg-gray-100 rounded-full text-2xl font-bold text-gray-800 transition-colors flex items-center justify-center w-9 h-9 active:scale-90 disabled:opacity-20 disabled:cursor-not-allowed select-none"
                   aria-label="Día anterior"
                 >
@@ -778,13 +762,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
 
                 <button 
                   type="button"
-                  onClick={() => {
-                    const activeIndices = week.map((d, i) => d.active ? i : -1).filter(i => i !== -1);
-                    if (activeIndices.length <= 1) return;
-                    const pos = activeIndices.indexOf(currentDayIndex);
-                    setCurrentDayIndex(activeIndices[(pos + 1) % activeIndices.length]);
-                  }} 
-                  disabled={week.filter(d => d.active).length <= 1} 
+                  onClick={() => moveDay(1)}
                   className="p-2 hover:bg-gray-100 rounded-full text-2xl font-bold text-gray-800 transition-colors flex items-center justify-center w-9 h-9 active:scale-90 disabled:opacity-20 disabled:cursor-not-allowed select-none"
                   aria-label="Día siguiente"
                 >
@@ -793,6 +771,12 @@ export function ItemFormContent(props: ItemFormContentProps) {
               </div>
 
               {/* 2. Fila de Horarios Completa (Estructura Indestructible con micro-gaps) */}
+              {!week[currentDayIndex].active ? (
+                <div className="rounded-3xl border border-dashed border-neutral-200 bg-neutral-50 p-4 text-center">
+                  <p className="text-[10px] font-medium uppercase tracking-widest text-neutral-500">Día libre</p>
+                  <p className="mt-1 text-xs text-neutral-500">No se reciben reservas este día. Desactiva «Día libre» para volver a atender.</p>
+                </div>
+              ) : (
               <div className={`rounded-3xl border p-4 @max-sm/schedule:px-2 space-y-3 transition ${formErrors.schedule || hasOverlapError ? "border-red-200 bg-red-50/30" : "border-neutral-100 bg-white shadow-sm"}`}>
                 {week[currentDayIndex].ranges.map((range, ri) => (
                   <div key={ri} className="flex items-center justify-between gap-1.5 py-2">
@@ -874,6 +858,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
                   </button>
                 )}
               </div>
+              )}
 
               <div className="flex items-center gap-1.5">
                 <Copy size={13} aria-hidden="true" className="shrink-0 text-neutral-400" />
@@ -881,7 +866,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
                   type="button"
                   aria-label="Copiar a seleccionados"
                   title="Copiar a los días seleccionados"
-                  disabled={week[currentDayIndex].ranges.length === 0 || hasOverlapError || !week.some((d, i) => d.active && i !== currentDayIndex)}
+                  disabled={!week[currentDayIndex].active || week[currentDayIndex].ranges.length === 0 || hasOverlapError || !week.some((d, i) => d.active && i !== currentDayIndex)}
                   onClick={() => applyCopy("active")}
                   className="min-h-9 rounded-full border border-neutral-200 px-2.5 text-[10px] font-medium uppercase tracking-wide text-[#0B3F64] transition hover:bg-[#0B3F64]/5 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed"
                 >
@@ -891,7 +876,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
                   type="button"
                   aria-label="Copiar a todos los días"
                   title="Copiar a todos los días"
-                  disabled={week[currentDayIndex].ranges.length === 0 || hasOverlapError}
+                  disabled={!week[currentDayIndex].active || week[currentDayIndex].ranges.length === 0 || hasOverlapError}
                   onClick={() => applyCopy("all")}
                   className="min-h-9 rounded-full border border-neutral-200 px-2.5 text-[10px] font-medium uppercase tracking-wide text-[#0B3F64] transition hover:bg-[#0B3F64]/5 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed"
                 >
@@ -899,8 +884,9 @@ export function ItemFormContent(props: ItemFormContentProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDay(currentDayIndex, false)}
-                  className="ml-auto min-h-9 rounded-full px-2.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500 transition hover:bg-neutral-100 active:scale-95"
+                  aria-pressed={!week[currentDayIndex].active}
+                  onClick={toggleDayOff}
+                  className={`ml-auto min-h-9 rounded-full px-2.5 text-[10px] font-medium uppercase tracking-wide transition active:scale-95 ${week[currentDayIndex].active ? "text-neutral-500 hover:bg-neutral-100" : "bg-neutral-200 text-neutral-800"}`}
                 >
                   Día libre
                 </button>
@@ -912,7 +898,6 @@ export function ItemFormContent(props: ItemFormContentProps) {
                 </p>
               )}
             </div>
-          )}
           </>)}
           {formErrors.schedule && <p className="text-[10px] font-medium text-red-500 uppercase">{formErrors.schedule}</p>}
         </div>
