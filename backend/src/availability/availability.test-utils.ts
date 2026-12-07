@@ -32,6 +32,15 @@ export type Fixture = {
     startMinute: number | null;
     endMinute: number | null;
   }>;
+  // F1.7-A holiday configuration (business default NORMAL, service null = inherit).
+  businessHoliday?: { holidayPolicy: string; holidayWindows?: Array<{ startMinute: number; endMinute: number }> };
+  itemHoliday?: { holidayPolicy: string | null; holidayWindows?: Array<{ startMinute: number; endMinute: number }> };
+  exceptions?: Array<{
+    itemId?: string | null;
+    date: string;
+    closed: boolean;
+    windows?: Array<{ startMinute: number; endMinute: number }>;
+  }>;
   reservations?: Array<{
     id?: string;
     itemId?: string;
@@ -77,7 +86,22 @@ export function createFakePrisma(fixture: Fixture) {
     visibleInCatalog: true, // DB default (F1.1)
     allowWalkIn: fixture.allowWalkIn ?? true, // DB default (F1.5)
     scheduleGroupId: fixture.scheduleGroupId ?? null,
+    holidayPolicy: fixture.itemHoliday?.holidayPolicy ?? null,
+    holidayWindows: fixture.itemHoliday?.holidayWindows ?? [],
   };
+  const business = {
+    id: BUSINESS_ID,
+    status: 'ACTIVE',
+    holidayPolicy: fixture.businessHoliday?.holidayPolicy ?? 'NORMAL',
+    holidayWindows: fixture.businessHoliday?.holidayWindows ?? [],
+  };
+  const exceptions = (fixture.exceptions ?? []).map((e) => ({
+    businessId: BUSINESS_ID,
+    itemId: e.itemId ?? null,
+    date: day(e.date),
+    closed: e.closed,
+    windows: e.windows ?? [],
+  }));
   const items: any[] = [item, ...(fixture.extraItems ?? [])];
   const windows = fixture.windows.map((w, i) => ({
     id: `w-${i}`,
@@ -121,7 +145,7 @@ export function createFakePrisma(fixture: Fixture) {
 
   const prisma: any = {
     business: {
-      findFirst: fake(() => ({ id: BUSINESS_ID, status: 'ACTIVE' })),
+      findFirst: fake(() => business),
     },
     item: {
       findFirst: fake(
@@ -143,6 +167,9 @@ export function createFakePrisma(fixture: Fixture) {
     },
     serviceScheduleBlock: {
       findMany: fake((args) => blocks.filter((b) => matches(args.where, b))),
+    },
+    serviceScheduleException: {
+      findMany: fake((args) => exceptions.filter((e) => matches(args.where, e))),
     },
     reservation: {
       findMany: fake((args) =>

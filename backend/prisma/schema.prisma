@@ -222,6 +222,13 @@ enum ReservationStatus {
   COMPLETED
 }
 
+// F1.7-A: behaviour on Colombian national holidays.
+enum HolidayPolicy {
+  CLOSED
+  NORMAL
+  SPECIAL
+}
+
 enum Weekday {
   MON
   TUE
@@ -342,6 +349,10 @@ model Business {
 
   schedules           ServiceScheduleWindow[]
   blocks              ServiceScheduleBlock[]
+  scheduleExceptions  ServiceScheduleException[]
+  // F1.7-A: holiday policy of the general schedule. holidayWindows: [{startMinute,endMinute}], used by SPECIAL.
+  holidayPolicy       HolidayPolicy @default(NORMAL)
+  holidayWindows      Json          @default("[]")
   accountingMovements AccountingMovement[]
   storeFooterSettings StoreFooterSettings?
 
@@ -465,6 +476,9 @@ model Item {
   // F1.6-B: services with the same id share one occupancy (each keeps its own windows and duration).
   // DB CHECK Item_scheduleGroupId_appointment_service_check: only SERVICE with requiresAppointment.
   scheduleGroupId String?
+  // F1.7-A: null => inherits Business.holidayPolicy (and its windows). Never inherited from group members.
+  holidayPolicy   HolidayPolicy?
+  holidayWindows  Json           @default("[]")
 
   // F1.1 catalog attributes. Public visibility is independent of `status`;
   // hiding the price never touches `price` (internal price stays mandatory).
@@ -501,6 +515,7 @@ model Item {
   images             ItemImage[]
   scheduleWindows    ServiceScheduleWindow[]
   scheduleBlocks     ServiceScheduleBlock[]
+  scheduleExceptions ServiceScheduleException[]
   reservations       Reservation[]
   orderItems         OrderItem[]
   recipes            Recipe[]
@@ -2470,4 +2485,28 @@ model SimpleTaxAnnualReturn {
 
   @@unique([businessId, taxYear])
   @@index([businessId, status])
+}
+
+// F1.7-A: replaces the effective schedule of one civil date. itemId null => every service of the business
+// (an item-scoped exception wins over it). closed=true => no slots; else `windows` [{startMinute,endMinute}].
+// Partial unique indexes (migration SQL) allow one row per (businessId, date) and per (businessId, itemId, date).
+model ServiceScheduleException {
+  id String @id @default(uuid())
+
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  itemId String?
+  // Composite FK: the item must belong to the same business.
+  item   Item?   @relation(fields: [itemId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  date    DateTime @db.Date
+  closed  Boolean
+  windows Json     @default("[]")
+  reason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, date])
 }

@@ -78,15 +78,38 @@ export function assertReservableSchedule(
         'Configura una duración y al menos una franja que permita reservar el servicio.',
     });
   }
-  for (const day of days) {
-    const sorted = windows
-      .filter((w) => w.weekday === day)
-      .sort((a, b) => a.startMinute - b.startMinute);
-    if (sorted.some((w, i) => i > 0 && w.startMinute < sorted[i - 1].endMinute))
-      throw new BadRequestException(
-        'Las franjas de atención no pueden superponerse.',
-      );
-  }
+  for (const day of days) assertNoOverlap(windows.filter((w) => w.weekday === day));
+}
+
+type MinuteWindow = { startMinute: number; endMinute: number };
+
+function assertNoOverlap(windows: MinuteWindow[]) {
+  const sorted = [...windows].sort((a, b) => a.startMinute - b.startMinute);
+  // Contiguous windows (12:00–12:00) are allowed, as in the weekly schedule.
+  if (sorted.some((w, i) => i > 0 && w.startMinute < sorted[i - 1].endMinute))
+    throw new BadRequestException(
+      'Las franjas de atención no pueden superponerse.',
+    );
+}
+
+/**
+ * F1.7-A: windows of one day (holiday special schedule or date exception). Same minute rules as the
+ * weekly schedule; returns a clean, sorted copy so untrusted JSON never reaches the database.
+ */
+export function normalizeDayWindows(windows: unknown, requireOne: boolean): MinuteWindow[] {
+  const invalid = () => new BadRequestException({
+    code: 'INVALID_SCHEDULE_WINDOWS',
+    message: requireOne
+      ? 'Configura al menos una franja válida (inicio anterior al final, entre 00:00 y 24:00).'
+      : 'Las franjas deben tener inicio anterior al final, entre 00:00 y 24:00.',
+  });
+  if (windows === undefined || windows === null) windows = [];
+  if (!Array.isArray(windows) || (requireOne && !windows.length) || windows.length > 48) throw invalid();
+  const clean = windows.map((w: any) => ({ startMinute: w?.startMinute, endMinute: w?.endMinute }));
+  if (clean.some((w) => !Number.isInteger(w.startMinute) || !Number.isInteger(w.endMinute) ||
+    w.startMinute < 0 || w.endMinute > 1440 || w.startMinute >= w.endMinute)) throw invalid();
+  assertNoOverlap(clean);
+  return clean.sort((a, b) => a.startMinute - b.startMinute);
 }
 
 /** One commercial order can mix products and non-appointment services only. */

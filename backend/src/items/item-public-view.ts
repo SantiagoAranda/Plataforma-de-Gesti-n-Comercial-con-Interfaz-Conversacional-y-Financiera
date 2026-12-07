@@ -21,6 +21,9 @@ const INTERNAL_ONLY_FIELDS = [
   'visibleInCatalog',
   'scheduleGroupId',
   'sharedSchedule',
+  // F1.7-A: holiday configuration is management data; the store only receives slots.
+  'holidayPolicy',
+  'holidayWindows',
 ] as const;
 
 export function toPublicItem<

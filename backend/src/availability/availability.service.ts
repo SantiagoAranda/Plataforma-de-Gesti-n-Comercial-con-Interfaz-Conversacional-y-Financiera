@@ -4,9 +4,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Weekday } from '@prisma/client';
+import { HolidayPolicy, Prisma, Weekday } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertAppointmentService, lockItemConfiguration } from '../items/item-service-policy';
+import { isColombianHoliday } from './colombian-holidays';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -162,6 +163,53 @@ export function mergeWindows(windows: MinuteRange[]): MinuteRange[] {
   return merged;
 }
 
+/** F1.7-A holiday configuration in effect for one service. */
+export type HolidayConfig = { policy: HolidayPolicy; windows: MinuteRange[] };
+
+type HolidayFields = { holidayPolicy?: HolidayPolicy | null; holidayWindows?: Prisma.JsonValue } | null | undefined;
+
+/** A service with its own policy uses it (with its own windows); otherwise it inherits the business one. */
+export function effectiveHolidayConfig(item: HolidayFields, business: HolidayFields): HolidayConfig {
+  const source = item?.holidayPolicy ? item : business;
+  return {
+    policy: source?.holidayPolicy ?? 'NORMAL',
+    windows: Array.isArray(source?.holidayWindows) ? (source.holidayWindows as MinuteRange[]) : [],
+  };
+}
+
+/**
+ * F1.7-A effective opening windows of one civil date. Deterministic precedence:
+ * 1) date exception (the caller passes the service-scoped one before the business-scoped one),
+ * 2) holiday policy on Colombian national holidays, 3) weekly schedule.
+ * SPECIAL replaces the weekly windows, it never adds to them.
+ */
+export function resolveDayWindows(input: {
+  dateKey: string;
+  weekly: MinuteRange[];
+  holiday: HolidayConfig;
+  exception?: { closed: boolean; windows: MinuteRange[] } | null;
+}): MinuteRange[] {
+  if (input.exception) return input.exception.closed ? [] : input.exception.windows;
+  if (isColombianHoliday(input.dateKey)) {
+    if (input.holiday.policy === 'CLOSED') return [];
+    if (input.holiday.policy === 'SPECIAL') return input.holiday.windows;
+  }
+  return input.weekly;
+}
+
+export type AffectedReservation = {
+  id: string;
+  itemId: string;
+  itemName: string;
+  date: string;
+  startMinute: number;
+  endMinute: number;
+  status: string;
+};
+
+export const SCHEDULE_CHANGE_AFFECTS_RESERVATIONS = 'SCHEDULE_CHANGE_AFFECTS_RESERVATIONS';
+const AFFECTED_LIST_LIMIT = 50;
+
 function overlapsReservation(
   start: number,
   end: number,
@@ -267,7 +315,7 @@ export class AvailabilityService {
     return DEFAULT_BUSINESS_TIME_ZONE;
   }
 
-  private businessToday(businessId: string) {
+  businessToday(businessId: string) {
     const now = new Date(
       this.now().toLocaleString('en-US', {
         timeZone: this.businessTimeZone(businessId),
@@ -532,6 +580,63 @@ export class AvailabilityService {
     };
   }
 
+  /**
+   * F1.7-A: open bookings not started yet that fall outside the effective schedule of their service.
+   * Only checks opening windows (blocks and overlaps are not schedule configuration).
+   */
+  async findReservationsOutsideSchedule(db: Db, businessId: string, itemIds?: string[]): Promise<AffectedReservation[]> {
+    const today = this.businessToday(businessId);
+    const open = await db.reservation.findMany({
+      where: {
+        businessId,
+        ...(itemIds ? { itemId: { in: itemIds } } : {}),
+        status: { in: ['PENDING', 'CONFIRMED'] },
+        date: { gte: today.date },
+      },
+      select: { id: true, itemId: true, date: true, startMinute: true, endMinute: true, status: true, item: { select: { name: true } } },
+      orderBy: [{ date: 'asc' }, { startMinute: 'asc' }, { id: 'asc' }],
+    });
+    const byItem = new Map<string, typeof open>();
+    for (const r of open) {
+      if (r.date.getTime() === today.date.getTime() && r.startMinute < today.minute) continue;
+      byItem.set(r.itemId, [...(byItem.get(r.itemId) ?? []), r]);
+    }
+    const affected: AffectedReservation[] = [];
+    for (const [itemId, rows] of byItem) {
+      const times = rows.map((r) => r.date.getTime());
+      const range = await this.loadRange(db, { businessId, itemId }, new Date(Math.min(...times)), new Date(Math.max(...times)), [itemId]);
+      for (const r of rows) {
+        const fits = mergeWindows(range.windowsFor(r.date)).some((w) => r.startMinute >= w.startMinute && r.endMinute <= w.endMinute);
+        if (!fits) affected.push({ id: r.id, itemId, itemName: r.item?.name ?? '', date: formatDateKey(r.date), startMinute: r.startMinute, endMinute: r.endMinute, status: r.status });
+      }
+    }
+    return affected.sort((a, b) => a.date.localeCompare(b.date) || a.startMinute - b.startMinute || a.id.localeCompare(b.id));
+  }
+
+  /**
+   * F1.7-A: runs a schedule-configuration write and rejects it (rolling back the whole transaction) when
+   * it leaves open bookings outside the schedule. Never moves or cancels a reservation. Bookings that were
+   * already outside before the write (e.g. after a weekly edit) are not blamed on it.
+   * Locks the services FOR UPDATE first (all of the business when itemIds is omitted): reserveSlot holds
+   * its own service FOR SHARE until commit, so a concurrent booking either commits before this check
+   * sees it, or waits and then reads the new configuration.
+   */
+  async guardScheduleChange<T>(tx: Prisma.TransactionClient, businessId: string, itemIds: string[] | undefined, write: () => Promise<T>) {
+    const lockIds = itemIds ?? (await tx.item.findMany({ where: { businessId, type: 'SERVICE' }, select: { id: true } })).map((i) => i.id);
+    await lockItemConfiguration(tx, businessId, lockIds, true);
+    const before = new Set((await this.findReservationsOutsideSchedule(tx, businessId, itemIds)).map((r) => r.id));
+    const result = await write();
+    const affected = (await this.findReservationsOutsideSchedule(tx, businessId, itemIds)).filter((r) => !before.has(r.id));
+    if (affected.length)
+      throw new ConflictException({
+        code: SCHEDULE_CHANGE_AFFECTS_RESERVATIONS,
+        message: 'El cambio deja reservas fuera del horario de atención. Reprográmalas o cancélalas antes de guardarlo.',
+        total: affected.length,
+        reservations: affected.slice(0, AFFECTED_LIST_LIMIT),
+      });
+    return result;
+  }
+
   private async loadRange(
     db: Db,
     query: Pick<SlotQuery, 'businessId' | 'itemId' | 'excludeReservationId'>,
@@ -540,7 +645,7 @@ export class AvailabilityService {
     occupancyIds?: string[],
   ) {
     const reservationItemIds = occupancyIds ?? await this.occupancyItemIds(db, query.businessId, query.itemId);
-    const [windows, blocks, reservations] = await Promise.all([
+    const [windows, blocks, reservations, item, business, exceptions] = await Promise.all([
       db.serviceScheduleWindow.findMany({
         where: {
           businessId: query.businessId,
@@ -574,7 +679,14 @@ export class AvailabilityService {
         },
         select: { date: true, startMinute: true, endMinute: true },
       }),
+      db.item.findFirst({ where: { id: query.itemId, businessId: query.businessId }, select: { holidayPolicy: true, holidayWindows: true } }),
+      db.business.findFirst({ where: { id: query.businessId }, select: { holidayPolicy: true, holidayWindows: true } }),
+      db.serviceScheduleException.findMany({
+        where: { businessId: query.businessId, date: { gte: from, lte: to }, OR: [{ itemId: query.itemId }, { itemId: null }] },
+        select: { itemId: true, date: true, closed: true, windows: true },
+      }),
     ]);
+    const holiday = effectiveHolidayConfig(item, business);
 
     // Any service-specific window replaces the general business schedule entirely.
     const specific = windows.filter((w) => w.itemId === query.itemId);
@@ -583,8 +695,17 @@ export class AvailabilityService {
     const sameDay = (a: Date, b: Date) => a.getTime() === b.getTime();
 
     return {
-      windowsFor: (day: Date) =>
-        effective.filter((w) => w.weekday === WEEKDAYS[day.getUTCDay()]),
+      windowsFor: (day: Date): MinuteRange[] => {
+        // A service-scoped exception wins over the business-scoped one of the same date.
+        const exception = exceptions.find((e) => e.itemId === query.itemId && sameDay(e.date, day))
+          ?? exceptions.find((e) => e.itemId === null && sameDay(e.date, day));
+        return resolveDayWindows({
+          dateKey: formatDateKey(day),
+          weekly: effective.filter((w) => w.weekday === WEEKDAYS[day.getUTCDay()]),
+          holiday,
+          exception: exception && { closed: exception.closed, windows: exception.windows as MinuteRange[] },
+        });
+      },
       blocksFor: (day: Date) => blocks.filter((b) => sameDay(b.date, day)),
       reservationsFor: (day: Date) =>
         reservations.filter((r) => sameDay(r.date, day)),
