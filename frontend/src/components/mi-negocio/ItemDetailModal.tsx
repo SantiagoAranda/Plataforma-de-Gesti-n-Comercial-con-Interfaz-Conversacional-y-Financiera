@@ -8,6 +8,8 @@ import { ItemImageViewer } from "@/src/components/ui/ItemImageViewer";
 import { formatDuration, formatMoney } from "@/src/lib/formatters";
 import { formatFullDate } from "@/src/lib/datetime";
 import { api } from "@/src/lib/api";
+import type { Schedule, SharedScheduleMember } from "@/src/types/item";
+import { joinNames } from "@/src/lib/sharedSchedule";
 
 import { groupScheduleByDay, formatActiveDaysCompact } from "@/src/lib/availability";
 import { getItemBadges, getContrastColor } from "@/src/lib/itemBadges";
@@ -22,7 +24,9 @@ interface Item {
   type?: "PRODUCT" | "SERVICE";
   durationMinutes?: number;
   requiresAppointment?: boolean;
-  schedule?: any[];
+  schedule?: Schedule[];
+  inheritedSchedule?: Schedule[];
+  sharedSchedule?: SharedScheduleMember[];
   createdAt?: string;
   badges?: Array<{ text: string; color: string }> | null;
   badgeText?: string | null;
@@ -137,8 +141,10 @@ export default function ItemDetailModal({ item, open, onClose, onEdit, onDelete,
   const imageCount = images.length;
   const badges = getItemBadges(displayItem);
   
-  const activeDays = requiresItemAppointment(displayItem) ? formatActiveDaysCompact(displayItem.schedule) : "";
-  const groupedSchedule = requiresItemAppointment(displayItem) ? groupScheduleByDay(displayItem.schedule) : [];
+  const ownSchedule = displayItem.schedule?.length;
+  const effectiveSchedule = ownSchedule ? displayItem.schedule : displayItem.inheritedSchedule;
+  const activeDays = requiresItemAppointment(displayItem) ? formatActiveDaysCompact(effectiveSchedule) : "";
+  const groupedSchedule = requiresItemAppointment(displayItem) ? groupScheduleByDay(effectiveSchedule) : [];
   const inventory = inventoryMeta(displayItem, recipeLineCount);
 
   // ─── ACTION FOOTER ────────────────────────────────────────────────────────
@@ -269,9 +275,12 @@ export default function ItemDetailModal({ item, open, onClose, onEdit, onDelete,
         ) : null}
 
         {/* SCHEDULE */}
+        {!!item.sharedSchedule?.length && (
+          <p className="break-words text-xs text-neutral-700">Horario compartido con {joinNames(item.sharedSchedule.map(member => member.name))}</p>
+        )}
         {groupedSchedule.length > 0 && (
           <div className="p-4 rounded-2xl bg-white border border-neutral-100 shadow-sm space-y-3">
-            <span className="text-[10px] font-medium text-neutral-400 uppercase tracking-widest block">Horarios de atención</span>
+            <span className="text-[10px] font-medium text-neutral-400 uppercase tracking-widest block">{ownSchedule ? "Horarios de atención" : "Horario general del negocio"}</span>
             <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
               {groupedSchedule.map((sched: any) => (
                 <div key={sched.day} className="flex justify-between items-center text-xs">

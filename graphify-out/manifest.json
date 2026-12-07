@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "frontend/app/(app)/mi-negocio/page.tsx": {
-    "mtime": 1796594270.986832,
-    "seen": 1796594557.2120614,
-    "ast_hash": "9f93660f9086f748a3371c57732cfade",
+    "mtime": 1796674722.4554417,
+    "seen": 1796675727.4469888,
+    "ast_hash": "51ef3bb0af6da6acd8ce3a2cd41da432",
     "semantic_hash": ""
   },
   "frontend/app/(app)/movimientos/page.tsx": {
@@ -2040,15 +2040,15 @@
     "semantic_hash": "dec6bcafcaec92849366ad07715dfec5"
   },
   "frontend/src/components/mi-negocio/ItemCard.tsx": {
-    "mtime": 1796594270.9651093,
-    "seen": 1796594557.2376068,
-    "ast_hash": "a957bb5e08b70910c4407179f18eaceb",
+    "mtime": 1796674722.455961,
+    "seen": 1796675727.4712982,
+    "ast_hash": "fd9b64dc3b7a914501330d699d874041",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemDetailModal.tsx": {
-    "mtime": 1796594270.9651093,
-    "seen": 1796594557.2376068,
-    "ast_hash": "f2301e18796cc077d10d1160c0b1c176",
+    "mtime": 1796674722.455961,
+    "seen": 1796675727.4722984,
+    "ast_hash": "9f286c8039db189e97c82e4632bb89bc",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormContent.tsx": {
@@ -2064,10 +2064,10 @@
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemPanelLayout.tsx": {
-    "mtime": 1787320012.7130816,
-    "seen": 1794172669.428216,
-    "ast_hash": "fc3c1a67bf31fc11a5a60b6e3531cfbb",
-    "semantic_hash": "fc3c1a67bf31fc11a5a60b6e3531cfbb"
+    "mtime": 1796674722.4569662,
+    "seen": 1796675727.4722984,
+    "ast_hash": "05cd0e0ef75b14b68bccac68f7c411ed",
+    "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/MiNegocioChatComposer.tsx": {
     "mtime": 1796400636.35134,
@@ -4080,9 +4080,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/SharedSchedulePanel.tsx": {
-    "mtime": 1796665540.6021795,
-    "seen": 1796665760.3750951,
-    "ast_hash": "1076e138d94ae77cc811a4f7fd227ac4",
+    "mtime": 1796675267.7067065,
+    "seen": 1796675727.4722984,
+    "ast_hash": "f99d0c7076437709206ee2d7c7d6e0e3",
     "semantic_hash": ""
   },
   "frontend/src/hooks/useItemFormShared.test.cjs": {

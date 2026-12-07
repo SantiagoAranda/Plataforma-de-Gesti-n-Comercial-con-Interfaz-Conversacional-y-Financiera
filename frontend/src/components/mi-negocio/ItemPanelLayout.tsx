@@ -41,6 +41,7 @@ export function ItemPanelLayout({
           </div>
 
           <button
+            aria-label="Cerrar detalle"
             onClick={onClose}
             className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-neutral-100 transition text-neutral-500"
           >

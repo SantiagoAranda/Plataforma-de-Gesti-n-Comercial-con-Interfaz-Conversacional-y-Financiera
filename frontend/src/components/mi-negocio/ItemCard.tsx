@@ -58,7 +58,7 @@ function ItemCardComponent({ item, onEdit, onDelete, onView, recipeLineCount = 0
   const currentImages = hydratedImages ?? item.images ?? [];
   const imageCount = item._count?.images ?? currentImages.length;
 
-  const activeDays = requiresItemAppointment(item) ? formatActiveDaysCompact(item.schedule) : "";
+  const activeDays = requiresItemAppointment(item) ? formatActiveDaysCompact(item.schedule) || "Horario general" : "";
   const inventory = inventoryMeta(item, recipeLineCount);
 
   const inventoryAction = (() => {
@@ -233,6 +233,9 @@ function ItemCardComponent({ item, onEdit, onDelete, onView, recipeLineCount = 0
           )}
 
           {/* DESCRIPTION */}
+          {!!item.sharedSchedule?.length && (
+            <p className="text-[11px] text-neutral-600">Horario compartido con {item.sharedSchedule.length} {item.sharedSchedule.length === 1 ? "servicio" : "servicios"}</p>
+          )}
           <div className="flex-1">
             {item.description && (
               <p className="text-[11px] text-neutral-500 leading-snug line-clamp-2">
@@ -269,16 +272,7 @@ function ItemCardComponent({ item, onEdit, onDelete, onView, recipeLineCount = 0
 
 export const ItemCard = memo(ItemCardComponent, (prev, next) => {
   return (
-    prev.item.id === next.item.id &&
-    prev.item.name === next.item.name &&
-    prev.item.price === next.item.price &&
-    prev.item.type === next.item.type &&
-    prev.item.durationMinutes === next.item.durationMinutes &&
-    prev.item.requiresAppointment === next.item.requiresAppointment &&
-    prev.item.description === next.item.description &&
-    prev.item.inventoryMode === next.item.inventoryMode &&
-    prev.recipeLineCount === next.recipeLineCount &&
-    prev.item._count?.images === next.item._count?.images &&
-    prev.item.images?.[0]?.url === next.item.images?.[0]?.url
+    prev.item === next.item &&
+    prev.recipeLineCount === next.recipeLineCount
   );
 });

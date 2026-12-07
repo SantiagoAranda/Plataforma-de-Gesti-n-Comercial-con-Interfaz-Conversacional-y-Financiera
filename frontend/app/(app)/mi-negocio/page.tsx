@@ -69,15 +69,6 @@ function MiNegocioPageContent() {
   const shouldStickToBottomRef = useRef(true);
   const isInitialLoadRef = useRef(true);
 
-  const form = useItemForm((savedItem) => {
-    setItems((prev) => prev.some((item) => item.id === savedItem.id)
-      ? prev.map((item) => item.id === savedItem.id ? savedItem : item)
-      : [savedItem, ...prev]);
-    shouldStickToBottomRef.current = true;
-  }, notify);
-  const { composerMode, type, description, setDescription, week, isSubmitting, handleToggleComposer, handleStartEdit, handleSend } = form;
-  const hasModalSurfaceOpen = Boolean(itemForDetail || deleteId);
-
   const fetchItems = useCallback(async (isInitial = false) => {
     try {
       const dbStatus = "ACTIVE";
@@ -120,6 +111,18 @@ function MiNegocioPageContent() {
       if (isInitial) setLoading(false);
     }
   }, []);
+
+  const form = useItemForm((savedItem) => {
+    setItems((prev) => prev.some((item) => item.id === savedItem.id)
+      ? prev.map((item) => item.id === savedItem.id ? savedItem : item)
+      : [savedItem, ...prev]);
+    shouldStickToBottomRef.current = true;
+    if (savedItem.scheduleGroupId || items.some(item => item.id === savedItem.id && item.scheduleGroupId)) {
+      void fetchItems();
+    }
+  }, notify);
+  const { composerMode, type, description, setDescription, week, isSubmitting, handleToggleComposer, handleStartEdit, handleSend } = form;
+  const hasModalSurfaceOpen = Boolean(itemForDetail || deleteId);
 
   useEffect(() => {
     setVisibleCount(12);
@@ -356,7 +359,7 @@ function MiNegocioPageContent() {
       </MiNegocioChatComposer>}
 
       <ItemDetailModal
-        item={itemForDetail}
+        item={items.find(item => item.id === itemForDetail?.id) ?? itemForDetail}
         open={!!itemForDetail}
         onClose={() => setItemForDetail(null)}
         onEdit={(i) => {

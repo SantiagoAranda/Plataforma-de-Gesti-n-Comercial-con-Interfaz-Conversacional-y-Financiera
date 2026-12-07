@@ -42,6 +42,9 @@ export function SharedSchedulePanel({ shared, selfName }: { shared: SharedSchedu
   const issue = shared.issue;
   const [infoOpen, setInfoOpen] = useState(false);
   const infoId = useId();
+  // A 409 closes the review dialog while the save button is disabled: move focus to the conflict summary.
+  const conflictRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (issue?.kind === "conflict") conflictRef.current?.focus(); }, [issue]);
 
   return (
     <div className="space-y-3">
@@ -86,7 +89,7 @@ export function SharedSchedulePanel({ shared, selfName }: { shared: SharedSchedu
               : shared.initialIds.includes(id) ? "Comparte con este servicio"
               : mates.length ? `Comparte con ${joinNames(mates.map((m) => m.name))}`
               : "Horario propio";
-            const days = item ? formatActiveDaysCompact(item.schedule) || "Sin días activos" : null;
+            const days = item ? formatActiveDaysCompact(item.schedule) || "Usa el horario general" : null;
             const invalid = issue?.kind === "invalid" && issue.ids.includes(id);
             const hintId = `shared-row-${id}`;
             return (
@@ -119,7 +122,7 @@ export function SharedSchedulePanel({ shared, selfName }: { shared: SharedSchedu
         </p>
       )}
       {issue?.kind === "conflict" && (
-        <div role="alert" className="space-y-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+        <div ref={conflictRef} tabIndex={-1} role="alert" className="space-y-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400">
           <p className="font-semibold">No se pueden compartir estos servicios porque ya tienen reservas que se superponen.</p>
           <ul className="space-y-1">
             {issue.conflicts.map((c, i) => (
@@ -142,7 +145,12 @@ function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, bus
   const titleId = useId(), bodyId = useId();
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { confirmRef.current?.focus(); }, []);
+  useEffect(() => {
+    // Return focus to the control that opened the dialog (checkbox or save button), if it still exists.
+    const opener = document.activeElement as HTMLElement | null;
+    confirmRef.current?.focus();
+    return () => { if (opener?.isConnected) opener.focus(); };
+  }, []);
   // Portal: the form panel clips and transforms its content; the dialog must cover the whole screen.
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
