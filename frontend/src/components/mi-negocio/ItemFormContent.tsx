@@ -25,6 +25,8 @@ import {
   copyDay,
 } from "@/src/lib/itemHelpers";
 import { groupScheduleByDay } from "@/src/lib/availability";
+import type { SharedScheduleProps } from "@/src/lib/sharedSchedule";
+import { ScheduleModeSelector, SharedAgendaOffNotice, SharedScheduleDialog, SharedSchedulePanel } from "./SharedSchedulePanel";
 import {
   MAX_ITEM_IMAGES,
 } from "@/src/lib/itemImages";
@@ -282,6 +284,8 @@ interface ItemFormContentProps {
   editingItem: boolean;
   saleConcept: "GOODS" | "SERVICES" | "HONORARIOS" | "ARRENDAMIENTOS" | "FOOD_BEVERAGES" | "OTHER";
   setSaleConcept: (concept: "GOODS" | "SERVICES" | "HONORARIOS" | "ARRENDAMIENTOS" | "FOOD_BEVERAGES" | "OTHER") => void;
+  /** F1.6-D shared agenda; absent where the form has no membership state. */
+  sharedSchedule?: SharedScheduleProps;
 }
 
 export function ItemFormContent(props: ItemFormContentProps) {
@@ -363,8 +367,12 @@ export function ItemFormContent(props: ItemFormContentProps) {
     }
   }
 
+  const shared = props.sharedSchedule;
+  const selfName = name.trim() || "Este servicio";
+
   return (
     <div className="space-y-6">
+      {shared && <SharedScheduleDialog shared={shared} selfName={selfName} />}
       {/* HEADER DEL MODAL */}
       <div className="mb-2 flex items-center justify-between gap-3 px-1">
         <h2 className="min-w-0 text-lg font-semibold leading-tight text-slate-900 sm:text-xl">
@@ -573,6 +581,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
           </button>
         </div>
         {!props.requiresAppointment && formErrors.price && <p role="alert" className="text-xs text-red-600">{formErrors.price}</p>}
+        {!props.requiresAppointment && shared && <SharedAgendaOffNotice shared={shared} />}
         {props.requiresAppointment && <div className="flex items-center justify-between gap-4 border-t border-neutral-200 pt-3">
           <History aria-hidden="true" size={20} className="shrink-0 text-[#0B3F64]" />
           <div className="min-w-0 flex-1">
@@ -700,7 +709,11 @@ export function ItemFormContent(props: ItemFormContentProps) {
       {type === "SERVICE" && props.requiresAppointment && (
         <div className="@container/schedule space-y-4">
           <label className="text-[10px] font-medium uppercase tracking-widest text-neutral-400">Disponibilidad semanal</label>
-          {props.inheritedSchedule ? (
+          {shared && <ScheduleModeSelector shared={shared} />}
+          {shared && shared.mode === "own" && shared.ids.length > 0 && (
+            <p className="text-xs text-slate-500">Comparte disponibilidad con {shared.ids.length === 1 ? "1 servicio" : `${shared.ids.length} servicios`}. Este horario de atención sigue siendo solo de este servicio.</p>
+          )}
+          {shared?.mode === "shared" ? <SharedSchedulePanel shared={shared} selfName={selfName} /> : props.inheritedSchedule ? (
             <div className="rounded-3xl border border-neutral-100 bg-white shadow-sm p-4 space-y-3">
               <span className="inline-block rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-widest text-neutral-500">Horario heredado</span>
               <p className="text-xs text-neutral-600">Este servicio usa el horario general del negocio. Puedes conservarlo sin cambios o convertirlo en un horario propio editable.</p>

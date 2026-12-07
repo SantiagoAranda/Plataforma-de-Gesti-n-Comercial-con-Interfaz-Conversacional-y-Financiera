@@ -2052,9 +2052,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormContent.tsx": {
-    "mtime": 1796613141.4827833,
-    "seen": 1796613958.5686827,
-    "ast_hash": "b114122c57cfb9880ef17af8ed3089f4",
+    "mtime": 1796660199.4220161,
+    "seen": 1796661086.3424485,
+    "ast_hash": "8c0fd820ab3f4c553a1ec7e6867ec2d1",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormModal.tsx": {
@@ -2748,9 +2748,9 @@
     "semantic_hash": "ea113bb364bcf9c3dd299a94274b6268"
   },
   "frontend/src/types/item.ts": {
-    "mtime": 1796607244.098948,
-    "seen": 1796610180.5474694,
-    "ast_hash": "961f0ff02db1111c6d7d0e4390362971",
+    "mtime": 1796660024.8515947,
+    "seen": 1796661086.3949332,
+    "ast_hash": "63699ef2f1aa3a5d541663f309816073",
     "semantic_hash": ""
   },
   "frontend/src/types/movements-ui.ts": {
@@ -3972,9 +3972,9 @@
     "semantic_hash": ""
   },
   "frontend/src/hooks/useItemForm.ts": {
-    "mtime": 1796607395.4942453,
-    "seen": 1796610180.526977,
-    "ast_hash": "7f7014b5a7019c7215d23e0628dd3560",
+    "mtime": 1796660439.725631,
+    "seen": 1796661086.3680093,
+    "ast_hash": "99ebf0357bca8ba072bdba7c46c99767",
     "semantic_hash": ""
   },
   "frontend/src/lib/itemCategories.ts": {
@@ -4077,6 +4077,24 @@
     "mtime": 1796659112.3951194,
     "seen": 1796659175.5759053,
     "ast_hash": "c96fdc66cacee27928247e2f1d3c1c8f",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/mi-negocio/SharedSchedulePanel.tsx": {
+    "mtime": 1796665540.6021795,
+    "seen": 1796665760.3750951,
+    "ast_hash": "1076e138d94ae77cc811a4f7fd227ac4",
+    "semantic_hash": ""
+  },
+  "frontend/src/hooks/useItemFormShared.test.cjs": {
+    "mtime": 1796665552.3472078,
+    "seen": 1796665760.392245,
+    "ast_hash": "4af1d42241a6b992019868bfb47e9458",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/sharedSchedule.ts": {
+    "mtime": 1796660139.06679,
+    "seen": 1796661086.3904228,
+    "ast_hash": "74f19c65567e699dab5127af1c3b3f7f",
     "semantic_hash": ""
   },
   "backend/package-lock.json": {

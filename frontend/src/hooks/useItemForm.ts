@@ -7,6 +7,13 @@ import { generateCreationId, createInitialWeek, WEEKDAY_ENUM, formatPriceInput, 
 import { getItemBadges } from "@/src/lib/itemBadges";
 import { catalogDraft, validateCatalog, durationInMinutes } from "@/src/lib/itemForm";
 import { MAX_ITEM_IMAGES } from "@/src/lib/itemImages";
+import type { SharedScheduleMember } from "@/src/types/item";
+import { bundleOf, sameIds, type SharedScheduleIssue, type SharedScheduleProps } from "@/src/lib/sharedSchedule";
+
+type SharedDialog = SharedScheduleProps["dialog"];
+type ApiErrorDetails = { code?: string; invalidItemIds?: string[]; currentItemIds?: string[]; total?: number; conflicts?: unknown[] };
+const SHARED_ITEMS_URL = "/items?status=ACTIVE&lightweight=true";
+const sortedIds = (members?: SharedScheduleMember[]) => (members ?? []).map((m) => m.id).sort();
 
 async function compressImageFile(file: File, maxWidth = 1600, maxHeight = 1600, quality = 0.85): Promise<File> {
   if (!file || !file.type.startsWith("image/") || file.size < 300 * 1024) {
@@ -117,6 +124,16 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [inventoryMode, setInventoryMode] = useState<ItemInventoryMode>("NONE");
   const [saleConcept, setSaleConcept] = useState<"GOODS" | "SERVICES" | "HONORARIOS" | "ARRENDAMIENTOS" | "FOOD_BEVERAGES" | "OTHER">("GOODS");
+  // F1.6-D: shared agenda. The tab is only a view; membership lives in sharedIds whatever tab is shown.
+  const [scheduleMode, setScheduleMode] = useState<"own" | "shared">("own");
+  const [sharedIds, setSharedIds] = useState<string[]>([]);
+  const [initialSharedIds, setInitialSharedIds] = useState<string[]>([]);
+  const [knownMembers, setKnownMembers] = useState<SharedScheduleMember[]>([]);
+  const [sharedItems, setSharedItems] = useState<Item[] | null>(null);
+  const [sharedLoad, setSharedLoad] = useState<"idle" | "loading" | "error">("idle");
+  const [sharedIssue, setSharedIssue] = useState<SharedScheduleIssue | null>(null);
+  const [sharedDialog, setSharedDialog] = useState<SharedDialog>(null);
+  const sharedRequest = useRef(0);
 
   const resetForm = useCallback(() => {
     ++loadRequest.current;
@@ -157,6 +174,38 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     setInventoryMode("NONE");
     setSaleConcept("GOODS");
     setEditingItem(null);
+    ++sharedRequest.current;
+    setScheduleMode("own");
+    setSharedIds([]);
+    setInitialSharedIds([]);
+    setKnownMembers([]);
+    setSharedItems(null);
+    setSharedLoad("idle");
+    setSharedIssue(null);
+    setSharedDialog(null);
+  }, []);
+
+  /** Adopts the membership the server reports for the edited service (never a stale client view). */
+  const syncShared = useCallback((saved: Item) => {
+    const ids = sortedIds(saved.sharedSchedule);
+    setKnownMembers(saved.sharedSchedule ?? []);
+    setInitialSharedIds(ids);
+    setSharedIds(ids);
+  }, []);
+
+  const loadSharedItems = useCallback(async () => {
+    const request = ++sharedRequest.current;
+    setSharedLoad("loading");
+    try {
+      const list = await api<Item[]>(SHARED_ITEMS_URL);
+      if (request !== sharedRequest.current) return null;
+      setSharedItems(list);
+      setSharedLoad("idle");
+      return list;
+    } catch {
+      if (request === sharedRequest.current) setSharedLoad("error");
+      return null;
+    }
   }, []);
 
   const handleToggleComposer = () => {
@@ -242,7 +291,44 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     setWeek(nextWeek);
     const firstActive = nextWeek.findIndex((d) => d.active);
     setCurrentDayIndex(firstActive !== -1 ? firstActive : 0);
-  }, [resetForm, setToast]);
+    syncShared(item);
+    setScheduleMode(item.sharedSchedule?.length ? "shared" : "own");
+    if (item.sharedSchedule?.length) void loadSharedItems();
+  }, [resetForm, setToast, syncShared, loadSharedItems]);
+
+  const selfId = editingItem?.id ?? createdItemId;
+  const sharingEditable = type === "SERVICE" && requiresAppointment;
+  const showScheduleMode = (mode: "own" | "shared") => {
+    setScheduleMode(mode);
+    if (mode === "shared" && sharedItems === null && sharedLoad !== "loading") void loadSharedItems();
+  };
+
+  const toggleShared = (id: string) => {
+    const list = sharedItems ?? [];
+    setSharedIssue(null);
+    if (sharedIds.includes(id)) {
+      const drop = bundleOf(id, list, selfId, initialSharedIds);
+      setSharedIds((ids) => ids.filter((x) => !drop.includes(x)));
+      return;
+    }
+    const joining = bundleOf(id, list, selfId, initialSharedIds).filter((x) => !sharedIds.includes(x));
+    // Another group joins as a whole, and only after an explicit confirmation.
+    if (joining.length > 1) { setSharedDialog({ kind: "merge", id, ids: joining }); return; }
+    setSharedIds((ids) => [...ids, id].sort());
+  };
+
+  /** PREVIEW_STALE: adopt the server membership, re-expand the draft over fresh groups, ask again. */
+  const refreshAfterStale = async (currentItemIds: string[]) => {
+    const [list, fresh] = await Promise.all([
+      loadSharedItems(),
+      selfId ? api<Item>(`/items/${encodeURIComponent(selfId)}`).catch(() => null) : Promise.resolve(null),
+    ]);
+    const initial = fresh ? sortedIds(fresh.sharedSchedule) : [...currentItemIds].sort();
+    if (fresh) setKnownMembers(fresh.sharedSchedule ?? []);
+    setInitialSharedIds(initial);
+    setSharedIds((ids) => [...new Set(ids.flatMap((id) => bundleOf(id, list ?? [], selfId, initial)))].filter((id) => id !== selfId).sort());
+    setScheduleMode("shared");
+  };
 
   const handleAddImages = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -298,7 +384,9 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     if (nextImages.length === 0) setImageUploadFailed(false);
   };
 
-  const handleSend = async () => {
+  const sharedChanged = sharingEditable && !sameIds(sharedIds, initialSharedIds);
+  const handleSend = () => save(false);
+  const save = async (sharedConfirmed: boolean) => {
     if (isSubmitting || isLoadingDetail || submitInFlightRef.current) return;
 
     if (type === "SERVICE" && requiresAppointment) {
@@ -358,8 +446,12 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
       setTab(errors.impoconsumoRate && !errors.name && !errors.price && !errors.duration && !errors.schedule ? "tax" : "data");
+      if (errors.schedule) setScheduleMode("own");
       return;
     }
+    // Membership changes touch other services: review the composition before sending.
+    if (sharedChanged && !sharedConfirmed) { setSharedDialog({ kind: "save" }); return; }
+    setSharedDialog(null);
 
     submitInFlightRef.current = true;
     setIsSubmitting(true);
@@ -421,6 +513,8 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
         badges: nextBadges.length ? nextBadges : null,
         badgeText: finalBadgeText,
         badgeColor: finalBadgeColor || (finalBadgeText ? "#ef4444" : null),
+        // Omitted unless the membership changed: unrelated edits never touch the group.
+        ...(sharedChanged ? { sharedSchedule: { itemIds: [...sharedIds].sort(), previousItemIds: initialSharedIds } } : {}),
       };
 
       const failedImages: PendingImage[] = [];
@@ -440,6 +534,8 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
         setEditingItem(savedItem);
         setComposerMode("edit");
       }
+      syncShared(savedItem);
+      if (sharedChanged) void loadSharedItems();
       for (const id of removedImageIds) {
         await api(`/items/${targetItemId}/images/${id}`, { method: "DELETE" });
         setRemovedImageIds(ids => ids.filter(pending => pending !== id));
@@ -469,6 +565,7 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
       }
       invalidateCache("mi-negocio:items:ACTIVE");
       invalidateCache("home:businessActivity");
+      syncShared(savedItem);
 
       onSaved(savedItem);
 
@@ -501,7 +598,24 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
       resetForm();
     } catch (err) {
       console.error(err);
-      setToast({ message: err instanceof Error ? err.message : "Error al guardar", type: "error" });
+      const details = (err as { details?: ApiErrorDetails } | null)?.details;
+      if (details?.code?.startsWith("SHARED_SCHEDULE_")) {
+        setTab("data");
+        setScheduleMode("shared");
+      }
+      if (details?.code === "SHARED_SCHEDULE_INVALID_ITEMS") {
+        setSharedIssue({ kind: "invalid", ids: details.invalidItemIds ?? [] });
+        setToast({ message: "Algunos servicios ya no pueden compartir horario: pueden estar archivados o sin agenda. Revisá la selección.", type: "error" });
+        void loadSharedItems();
+      } else if (details?.code === "SHARED_SCHEDULE_PREVIEW_STALE") {
+        setToast({ message: "La configuración de horarios compartidos cambió. Revisá los servicios antes de guardar.", type: "error" });
+        await refreshAfterStale(details.currentItemIds ?? []);
+      } else if (details?.code === "SHARED_SCHEDULE_CONFLICT") {
+        setSharedIssue({ kind: "conflict", total: details.total ?? 0, conflicts: (details.conflicts ?? []) as Extract<SharedScheduleIssue, { kind: "conflict" }>["conflicts"] });
+        setToast({ message: "No se pueden compartir estos servicios porque ya tienen reservas que se superponen.", type: "error" });
+      } else {
+        setToast({ message: err instanceof Error ? err.message : "Error al guardar", type: "error" });
+      }
     } finally {
       submitInFlightRef.current = false;
       setIsSubmitting(false);
@@ -560,6 +674,16 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     editingItem: !!editingItem,
     saleConcept: saleConcept,
     setSaleConcept: setSaleConcept,
+    sharedSchedule: {
+      mode: scheduleMode, setMode: showScheduleMode, selfId,
+      ids: sharedIds, initialIds: initialSharedIds, knownMembers,
+      items: sharedItems, loading: sharedLoad === "loading", loadError: sharedLoad === "error", reload: () => void loadSharedItems(),
+      issue: sharedIssue, dialog: sharedDialog, toggle: toggleShared,
+      confirmMerge: () => { if (sharedDialog?.kind === "merge") { const add = sharedDialog.ids; setSharedIds((ids) => [...new Set([...ids, ...add])].sort()); } setSharedDialog(null); },
+      confirmSave: () => void save(true),
+      cancelDialog: () => setSharedDialog(null),
+      busy: isSubmitting,
+    } satisfies SharedScheduleProps,
   };
   return { requiresAppointment, setRequiresAppointment, allowWalkIn, composerMode, setComposerMode, type, setType, name, setName, badgeText1, setBadgeText1, badgeColor1, setBadgeColor1, badgeText2, setBadgeText2, badgeColor2, setBadgeColor2, price, setPrice, priceDisplay, setPriceDisplay, appliesImpoconsumo, setAppliesImpoconsumo, impoconsumoRatePercent, setImpoconsumoRatePercent, description, setDescription, existingImages, setExistingImages, newImages, setNewImages, removedImageIds, setRemovedImageIds, imageError, setImageError, pendingImageFile, setPendingImageFile, createdItemId, setCreatedItemId, imageUploadFailed, setImageUploadFailed, duration, setDuration, durationInput, setDurationInput, week, setWeek, currentDayIndex, setCurrentDayIndex, isSubmitting, setIsSubmitting, formErrors, setFormErrors, editingItem, setEditingItem, inventoryMode, setInventoryMode, saleConcept, setSaleConcept, resetForm, handleToggleComposer, handleStartEdit, handleAddImages, handleRemoveExistingImage, handleRemoveNewImage, handleSend, contentProps, isLoadingDetail, catalog, setCatalog, catalogError, durationMinutesInput, setDurationMinutesInput };
 }

@@ -1,29 +1,29 @@
 # Graph Report - Plataforma-de-Gesti-n-Comercial-con-Interfaz-Conversacional-y-Financiera  (2026-12-07)
 
 ## Corpus Check
-- 728 files · ~539,013 words
+- 731 files · ~542,649 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: .csv 10, (none) 4, .example 1)
 
 ## Summary
-- 5183 nodes · 13416 edges · 225 communities (155 shown, 70 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 465 edges (avg confidence: 0.86)
+- 5243 nodes · 13561 edges · 244 communities (166 shown, 78 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 468 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `319139fa`
+- Built from commit: `1ca9eb48`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - PayrollService
 - payroll.service.ts
-- IngredientDetailSheet.tsx
 - inventory.ts
+- SaleTaxPanel.tsx
 - ItemOptionsService
 - InventoryService
 - @prisma/client
-- react
+- AppHeader
 - ExpandableRecipeCard.tsx
 - rut-impuestos/page.tsx
 - PayrollController
@@ -40,7 +40,7 @@
 - UseGuards
 - SalesChatComposer.tsx
 - types/sales.ts
-- lib/api.ts
+- getSessionContext
 - perfil/page.tsx
 - regimen-simple/page.tsx
 - PublicStoreClient.test.cjs
@@ -53,21 +53,21 @@
 - EmployeePayrollEditorSheet
 - AccountingChatComposer.tsx
 - InventoryController
-- FeatureFlagsService
+- simple-tax.service.ts
 - ItemCategoryPicker.tsx
 - SalesService
 - react
-- ItemsService
+- ItemsController
 - moduleActivity.ts
 - Etapa 4: cambio único de identificador y redirecciones permanentes
 - availability.service.ts
-- common/guards/business-active.guard.ts
+- @nestjs/common
 - backend/package.json
 - accounting.ts
 - Etapa 2: correo de recuperación por SMTP (Brevo Free)
 - inject_afternoon_schedules.ts
 - PayrollNewsSheet
-- utils.ts
+- dependencies
 - movimientos/page.tsx
 - cancelReservation.test.cjs
 - SimpleTaxController
@@ -81,6 +81,7 @@
 - AccountingController
 - payroll.service.spec.ts
 - SalesController
+- useItemFormShared.test.cjs
 - AccountingService
 - businessProfile.test.cjs
 - fiscal-documents.ts
@@ -92,12 +93,12 @@
 - SessionBoundary.test.cjs
 - accounting.service.spec.ts
 - SalesChatComposer.test.cjs
-- AuthRateLimitGuard
-- RecipeLineDto
+- proxy-address-security.test.cjs
+- SharedSchedulePanel.tsx
 - frontend/package.json
 - inventory.service.ts
 - ReservationSlotPicker.tsx
-- [slug]/page.tsx
+- .update
 - movements-ui.ts
 - ProductsController
 - compilerOptions
@@ -109,9 +110,9 @@
 - IngredientsController
 - scripts
 - movements.controller.ts
-- businesses.controller.ts
+- UpdateBusinessSlugDto
 - PushNotificationsService
-- TaxPreviewDto
+- CancelPublicReservationDto
 - SimpleProductDetailSheet.tsx
 - cn
 - SettingsController
@@ -122,7 +123,7 @@
 - SimpleTaxCalculateDto
 - UpsertPurchasePresentationDto
 - lifecycle.test.cjs
-- AdminBusinessThread.tsx
+- react
 - tsconfig.build.json
 - Bloque 2.2: confirmación automática de reservas y registro comercial al finalizar
 - F1.3 — Categorías inteligentes: implementación local para revisión
@@ -130,32 +131,32 @@
 - CalculatePayrollDto
 - ToastLimitListener.test.cjs
 - itemHelpers.ts
-- push-notifications.controller.ts
+- shared-schedule.ts
 - jest
 - accounting.service.ts
 - PublicController
-- RegisterPushSubscriptionDto
+- run-reservations-isolated.cjs
 - businesses.service.ts
 - sales-price-history.spec.ts
 - RegisterForm.tsx
-- salePresentation.test.cjs
-- PushNotificationsController
-- WhatsappComposer.tsx
+- SaleCard.tsx
+- publicCatalog.ts
+- dependencies
 - CartSummary.test.cjs
-- MovementForm.tsx
+- CustomSelect.tsx
 - ReservationSlotPicker.test.cjs
 - nest-cli.json
 - SettingsService
 - DayPickerCalendar.tsx
 - Cambios
 - class-validator
-- reservation-booking.spec.ts
+- public.service.ts
 - temp-logic-test.js
 - RecoveryForms.test.cjs
 - Etapa 2: identificadores públicos reservados
 - PaySimpleTaxAnnualReturnDto
 - types.ts
-- getErrorMessage
+- .withPublicLogoUrl
 - config
 - puc.ts
 - Nueva Venta: registro retrospectivo de servicios
@@ -165,7 +166,6 @@
 - Altos
 - F1.5 — Servicios sin agenda: implementación local
 - ServiceIngredientItemDto
-- .postOrderMovements
 - reservation-lifecycle.ts
 - Casos reproducibles y evidencia de ejecución
 - Hallazgos priorizados
@@ -187,6 +187,7 @@
 - Continuación del selector de estados — 13 de noviembre de 2026
 - carrito/page.tsx
 - Preparación para producción — pruebas, dependencias, runtime y procedimiento
+- .toggleTaxSettings
 - Inventario funcional — Nómina Colombia
 - Etapa 2: registro local y presentación de contraseñas
 - frontend/README.md
@@ -194,7 +195,7 @@
 - CreateIngredientDto
 - Matriz normativa y vigencias
 - Comparación de fórmulas: sistema, cliente y norma
-- mi-negocio/page.tsx
+- lucide-react
 - Entrega para revisión — 17/11/2026
 - InventoryKardexGlobalQueryDto
 - UpdateOrderDto
@@ -203,36 +204,55 @@
 - CreateInventoryAdjustmentDto
 - PERIODIC_PAYROLL_LIMITATIONS.md
 - CLAUDE.md
-- SimpleTaxSettingsController
+- AuthController
 - ListIngredientsQueryDto
 - Etapa 3: dirección pública durante el registro
 - FiscalDocumentService
 - Bloque 2.1.2 — estados visuales y menú de servicios
-- RescheduleReservationDto
+- lib/api.ts
 - CreatePayrollAdjustmentDto
 - backfill-item-stock.ts
-- parseFactusDateTime
-- businesses-factus.spec.ts
+- business-slug.ts
+- RegisterBusinessDto
+- retryBusinessSlugTransaction
 - CreatePublicReservationDto
+- .update
 - ReverseOrderDto
 - F1.2-B — implementación local para revisión
 - CreatePublicOrderDto
+- BusinessDetailPage.tsx
 - CreateTaxRuleDto
+- backend/eslint.config.mjs
 - CreateIcaRateDto
 - UpsertTaxProfileDto
+- AccountingMovementsQueryDto
 - UpsertSimpleTaxConfigDto
-- TaxService
+- employeeName
+- AddItemImageDto
+- users.module.ts
 - Limpieza visual final de Nueva Venta
+- PayrollRecordWizardSheet
+- publicPreview.ts
+- UpdateBusinessProfileDto
+- parseAccountingDate
+- owner.ts
+- migrate-item-images-to-r2.ts
+- ResetPasswordDto
+- ForgotPasswordDto
+- LoginDto
+- temp-all-services.js
+- temp-db-query.js
+- check-email-case-collisions.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `api()` - 161 edges
 2. `@nestjs/common` - 144 edges
 3. `PayrollService` - 138 edges
-4. `react` - 132 edges
+4. `react` - 134 edges
 5. `@prisma/client` - 114 edges
 6. `cn()` - 111 edges
 7. `PrismaService` - 104 edges
-8. `lucide-react` - 96 edges
+8. `lucide-react` - 97 edges
 9. `SalesService` - 83 edges
 10. `InventoryService` - 80 edges
 
@@ -251,99 +271,95 @@
 ## Import Cycles
 - None detected.
 
-## Communities (225 total, 70 thin omitted)
+## Communities (244 total, 78 thin omitted)
 
 ### Community 1 - "payroll.service.ts"
 Cohesion: 0.04
 Nodes (30): CreateComplementaryPayrollRunDto, CreateContractSettlementDto, CreatePayrollPeriodDto, CreateEmployeeDto, UpdateEmployeeDto, ConfirmPayrollPaymentDto, CreatePayrollBenefitPaymentDto, CreatePayrollPaymentBatchDto (+22 more)
 
-### Community 2 - "IngredientDetailSheet.tsx"
-Cohesion: 0.12
-Nodes (36): EditarIngredientePage(), DependencyList(), IngredientDeactivationImpactModal(), Props, emptyPresentationForm, IngredientDetailSheet(), PresentationEditorMode, Props (+28 more)
+### Community 2 - "inventory.ts"
+Cohesion: 0.05
+Nodes (77): DependencyList(), IngredientDeactivationImpactModal(), Props, emptyPresentationForm, IngredientDetailSheet(), PresentationEditorMode, Props, TabType (+69 more)
 
-### Community 3 - "inventory.ts"
-Cohesion: 0.07
-Nodes (37): IngredienteDetailPage(), formatIngredientUnit(), formatUnit(), INGREDIENT_UNIT_OPTIONS, SHORT_LABELS, CreateInventoryAdjustmentDto, CreateInventoryInitialDto, CreateInventoryPurchaseBaseDto (+29 more)
+### Community 3 - "SaleTaxPanel.tsx"
+Cohesion: 0.10
+Nodes (31): buildBuyerFiscalContext(), BuyerFiscalFlag, BuyerFiscalFlags, fiscalChipClass(), formatCop(), formatTaxRate(), lineStatus(), normalizeBuyerFiscalExclusion() (+23 more)
 
 ### Community 4 - "ItemOptionsService"
 Cohesion: 0.06
 Nodes (9): CreateItemOptionDto, CreateOptionGroupDto, UpdateItemOptionDto, UpdateOptionGroupDto, ItemOptionsController, ItemOptionsService, OptionSelectionActionInput, createService() (+1 more)
 
 ### Community 5 - "InventoryService"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (3): InventoryService, createService(), createServiceWithAccounting()
 
 ### Community 6 - "@prisma/client"
 Cohesion: 0.05
-Nodes (42): p, prisma, prisma, AppModule, BusinessActiveGuard, parsePayrollAccountingMappingTemplate(), PayrollAccountingMappingTemplateRow, REQUIRED_FIELDS (+34 more)
+Nodes (36): p, prisma, prisma, prisma, prisma, prisma, AppModule, assertAppointmentService() (+28 more)
 
-### Community 7 - "react"
-Cohesion: 0.08
-Nodes (28): AdminHomePage(), ConfiguracionPage(), KardexPage(), KardexPageContent(), HOME_THREADS, HomeThread, accentStyles, Props (+20 more)
+### Community 7 - "AppHeader"
+Cohesion: 0.11
+Nodes (31): AdminHomePage(), ConfiguracionPage(), EditarIngredientePage(), IngredienteDetailPage(), NuevoIngredientePage(), KardexPage(), KardexPageContent(), InventoryChatActionBar() (+23 more)
 
 ### Community 8 - "ExpandableRecipeCard.tsx"
-Cohesion: 0.10
-Nodes (37): DraftRecipeLine, ExpandableRecipeCard(), formatQuantity(), formatQuantityInput(), inferInitialStep(), InfoCell(), MetricCard(), Props (+29 more)
+Cohesion: 0.12
+Nodes (33): DraftRecipeLine, ExpandableRecipeCard(), formatQuantity(), formatQuantityInput(), inferInitialStep(), InfoCell(), MetricCard(), Props (+25 more)
 
 ### Community 9 - "rut-impuestos/page.tsx"
 Cohesion: 0.11
-Nodes (33): BUSINESS_PROFILE_OPTIONS, decimalToPerThousand(), deriveBusinessProfile(), deriveIncomeTaxDeclarant(), DianBadge(), normalizeCodes(), parsePerThousand(), RESPONSIBILITY_LABELS (+25 more)
+Nodes (32): BUSINESS_PROFILE_OPTIONS, decimalToPerThousand(), deriveBusinessProfile(), deriveIncomeTaxDeclarant(), DianBadge(), normalizeCodes(), parsePerThousand(), RESPONSIBILITY_LABELS (+24 more)
 
 ### Community 11 - "tienda/page.tsx"
-Cohesion: 0.18
-Nodes (15): HomePage(), MODULE_ICONS, FOOTER_SOCIAL_TYPES, isHexColor(), Item, MiTiendaPage(), normalizeFooterPhones(), normalizeFooterSocials() (+7 more)
+Cohesion: 0.11
+Nodes (32): AdminProductCard(), FOOTER_SOCIAL_TYPES, isHexColor(), Item, MiTiendaPage(), normalizeFooterPhones(), normalizeFooterSocials(), PrivateProductDetailOverlay() (+24 more)
 
 ### Community 12 - "ItemFormContent.tsx"
-Cohesion: 0.19
-Nodes (19): BADGE_PRESET_COLORS, ItemFormContentProps, SALE_CONCEPT_OPTIONS, Notice, MAX_ITEM_IMAGE_SIZE_BYTES, MAX_ITEM_IMAGES, FormErrors, Item (+11 more)
+Cohesion: 0.13
+Nodes (27): ProductCustomizationManagerProps, BADGE_PRESET_COLORS, ItemFormContentProps, SALE_CONCEPT_OPTIONS, ApiErrorDetails, Notice, SharedDialog, durationInMinutes() (+19 more)
 
 ### Community 13 - "password-recovery.e2e-spec.ts"
 Cohesion: 0.05
-Nodes (36): AUTH_ACTION, AuthAction(), AuthActionName, authActionOf(), handlerFor(), AuthController, Counter, AuthService (+28 more)
+Nodes (42): AUTH_ACTION, AuthActionName, authActionOf(), handlerFor(), AuthRateLimitGuard, Counter, fixture(), isolatedConfig() (+34 more)
 
 ### Community 14 - "seed.ts"
 Cohesion: 0.20
 Nodes (23): main(), normalizeCode(), parseCSV(), prisma, Row, seedAdmin(), seedArlRiskClasses(), seedCiiu() (+15 more)
 
 ### Community 15 - "api"
-Cohesion: 0.08
-Nodes (54): formatDisplayMoney(), getCalendarBusinessDayKey(), getSaleSaveErrorMessage(), isDeletionBlockedByPostedInventory(), isRealizedSale(), mapOrderToSale(), MonthPickerPopover(), SaleReceiptModal (+46 more)
+Cohesion: 0.09
+Nodes (50): formatDisplayMoney(), getCalendarBusinessDayKey(), getSaleSaveErrorMessage(), isDeletionBlockedByPostedInventory(), isRealizedSale(), mapOrderToSale(), MonthPickerPopover(), SaleReceiptModal (+42 more)
 
 ### Community 17 - "usePushNotifications.ts"
-Cohesion: 0.07
-Nodes (48): HomeLayout(), LogoutButton(), ActivatePushResult, ACTIVATION_MESSAGES, ActivationCoordinatorEvent, ActivationFailure, createBrowserSubscription(), debugActivationTimeout() (+40 more)
+Cohesion: 0.09
+Nodes (43): ActivatePushResult, ACTIVATION_MESSAGES, ActivationCoordinatorEvent, ActivationFailure, createBrowserSubscription(), debugActivationTimeout(), deviceIdForUser(), emitActivationState() (+35 more)
 
 ### Community 18 - "PublicStoreClient.tsx"
-Cohesion: 0.06
-Nodes (54): buildOptionSelectionsFromSelectedIds(), canonicalizeOptionSelections(), CartLine, cartLineKey(), DesktopProductImage(), FOOTER_PLACEHOLDERS, FOOTER_SOCIAL_TYPES, formatCop() (+46 more)
+Cohesion: 0.09
+Nodes (39): decodeSlug(), FALLBACK_METADATA, generateMetadata(), getStoreItems(), Page(), Props, resolveStore, SearchParams (+31 more)
 
 ### Community 19 - "inventario/page.tsx"
-Cohesion: 0.09
+Cohesion: 0.08
 Nodes (49): formatInventoryTotal, InventarioPage(), InventarioPageContent(), SaveBarContext, UITab, DraftServiceIngredient, ExpandableServiceConsumptionCard(), formatQuantity() (+41 more)
 
 ### Community 20 - "@nestjs/common"
-Cohesion: 0.05
-Nodes (28): AccountingModule, AppController, AppService, AuthModule, AvailabilityModule, BusinessesModule, CommonModule, FiscalDocumentsModule (+20 more)
-
-### Community 21 - "UseGuards"
-Cohesion: 0.16
-Nodes (3): BusinessesController, getBusinessId(), UpdateBusinessProfileDto
+Cohesion: 0.06
+Nodes (23): AccountingModule, AppController, AppService, AuthModule, AvailabilityModule, BusinessesModule, CommonModule, FiscalDocumentsModule (+15 more)
 
 ### Community 22 - "SalesChatComposer.tsx"
 Cohesion: 0.06
-Nodes (62): ApiBusinessItem, BusinessItem, deriveSaleConceptFromItems(), EditableItem, fallbackConceptForType(), FiscalSalesFilter, formatMoney(), normalizeQty() (+54 more)
+Nodes (42): ApiBusinessItem, BusinessItem, deriveSaleConceptFromItems(), EditableItem, fallbackConceptForType(), FiscalSalesFilter, formatMoney(), normalizeQty() (+34 more)
 
 ### Community 23 - "types/sales.ts"
-Cohesion: 0.07
-Nodes (47): Archivos de este bloque, CardActionsMenu(), cardMenuActionClass, menuPosition(), Step, FiscalDocumentMenu(), Props, calcTotal() (+39 more)
+Cohesion: 0.13
+Nodes (24): Archivos de este bloque, formatMoney(), SaleDetailsModal(), getSaleOriginLabel(), getSaleOriginStyles(), canUseSaleAction(), getSaleBadge(), NO_SHOW_REASON (+16 more)
 
-### Community 24 - "lib/api.ts"
-Cohesion: 0.06
-Nodes (57): Autenticación: `/admin`, T7.a y estado final de las Etapas 1 y 2, Causas raíz y correcciones, Estado de las Etapas, No verificado (requiere navegador real), Pruebas, Recomendaciones para staging, Riesgos pendientes, Frontend (+49 more)
+### Community 24 - "getSessionContext"
+Cohesion: 0.10
+Nodes (28): EyeIcon(), EyeSlashIcon(), getSettleDuration(), LoginForm(), translateError(), LoginStoreHint(), NavigationTransitionBackdrop(), Direction (+20 more)
 
 ### Community 25 - "perfil/page.tsx"
-Cohesion: 0.09
-Nodes (39): CardHeader(), createLocalId(), EmailSource, FooterPhone, FooterSocial, getSocialLabel(), getVisibleSocials(), hasRealValue() (+31 more)
+Cohesion: 0.08
+Nodes (43): Frontend, CardHeader(), createLocalId(), EmailSource, FooterPhone, FooterSocial, getSocialLabel(), getVisibleSocials() (+35 more)
 
 ### Community 26 - "regimen-simple/page.tsx"
 Cohesion: 0.12
@@ -354,88 +370,80 @@ Cohesion: 0.08
 Nodes (16): assert, dom, fs, hidden, {JSDOM}, messages, Module, params (+8 more)
 
 ### Community 28 - "factusEntitlement.test.cjs"
-Cohesion: 0.11
-Nodes (19): BusinessPage(), BusinessDetail, BusinessDetailPage(), DetailItem(), Props, FactusEntitlementCard(), AdminFactus, saveFactusEntitlement() (+11 more)
+Cohesion: 0.12
+Nodes (13): react-dom@19.2.3, assert, cardModule, filename, fs, Module, off, path (+5 more)
 
 ### Community 29 - "payroll/api.ts"
 Cohesion: 0.06
 Nodes (38): ArlRiskClass, CalculatePayrollPayload, Contract, CreateContractPayload, CreateEmployeePayload, CreatePayrollEventPayload, CreatePayrollPeriodPayload, CreateSettlementPayload (+30 more)
 
 ### Community 30 - "RecipesService"
-Cohesion: 0.12
-Nodes (4): RecipesBulkController, RecipesController, RecipesService, createService()
+Cohesion: 0.08
+Nodes (6): RecipeLineDto, ReplaceRecipeDto, RecipesBulkController, RecipesController, RecipesService, createService()
 
 ### Community 31 - "web-push.transport.ts"
-Cohesion: 0.08
-Nodes (19): web-push@3.6.7, incrementCounter(), key(), mac(), PUSH_PROOF_TTL_MS, PushProofClaims, signPushProof(), verifyPushProof() (+11 more)
+Cohesion: 0.09
+Nodes (18): incrementCounter(), key(), mac(), PUSH_PROOF_TTL_MS, PushProofClaims, signPushProof(), verifyPushProof(), AddressResolver (+10 more)
 
 ### Community 33 - "ManualPaidOutflowSheet.tsx"
-Cohesion: 0.09
-Nodes (34): calendarDateFromKey(), copFormatter, createInitialForm(), ExpensePucSearchOption, formatAmount(), FormState, ManualPaidOutflowSheet(), ManualPaidOutflowSheetProps (+26 more)
+Cohesion: 0.08
+Nodes (37): calendarDateFromKey(), copFormatter, createInitialForm(), ExpensePucSearchOption, formatAmount(), FormState, ManualPaidOutflowSheet(), ManualPaidOutflowSheetProps (+29 more)
 
 ### Community 34 - "EmployeePayrollEditorSheet"
-Cohesion: 0.20
-Nodes (23): BigInput(), ContractFormSection(), ContractManagementSheet(), EmployeeFormSection(), EmployeeFormSheet(), employeeName(), EmployeePayrollEditorSheet(), FieldBlock() (+15 more)
+Cohesion: 0.21
+Nodes (21): BigInput(), ContractFormSection(), EmployeeFormSection(), EmployeeFormSheet(), EmployeePayrollEditorSheet(), FieldBlock(), isDuplicateEmployeeDocumentError(), isPeriodEditable() (+13 more)
 
 ### Community 35 - "AccountingChatComposer.tsx"
-Cohesion: 0.11
-Nodes (20): AccountingChatComposer(), AccountingFormErrors, NatureFilter, Props, SEARCH_MODES, SearchFilters, SearchMode, AccountingExpandableForm() (+12 more)
+Cohesion: 0.10
+Nodes (22): AccountingChatComposer(), AccountingFormErrors, NatureFilter, Props, SEARCH_MODES, SearchFilters, SearchMode, AccountingExpandableForm() (+14 more)
+
+### Community 37 - "simple-tax.service.ts"
+Cohesion: 0.04
+Nodes (17): FeatureFlagsService, parseBooleanFlag(), SIMPLE_REGIME_NOT_AVAILABLE, SIMPLE_REGIME_NOT_AVAILABLE_MESSAGE, SimpleRegimeNotAvailableException, FiscalMunicipality, getFactusMunicipalities(), CalculationInput (+9 more)
 
 ### Community 38 - "ItemCategoryPicker.tsx"
-Cohesion: 0.16
-Nodes (20): Archivos, ItemCatalogFields(), SwitchRow(), CATEGORY_ICONS, CategoryTile(), HUES, ItemCategoryPicker(), norm() (+12 more)
-
-### Community 39 - "SalesService"
-Cohesion: 0.11
-Nodes (4): toBookingConflict(), lifecycleConflict(), lockOwnedOrder(), SalesService
+Cohesion: 0.15
+Nodes (22): Archivos, ItemCatalogFields(), SwitchRow(), CATEGORY_ICONS, CategoryTile(), HUES, ItemCategoryPicker(), norm() (+14 more)
 
 ### Community 40 - "react"
-Cohesion: 0.07
-Nodes (47): AdminProductCard(), PrivateProductDetailOverlay(), formatPrice(), ProductCard(), ProductDetailOverlay(), ReelLikeProductView(), inventoryMeta(), ItemCardComponent() (+39 more)
-
-### Community 41 - "ItemsService"
-Cohesion: 0.06
-Nodes (23): AddItemImageDto, ItemsController, ItemsService, setup(), applySharedSchedule(), assertNoConflicts(), currentOthers(), eligible() (+15 more)
+Cohesion: 0.09
+Nodes (30): inventoryMeta(), ItemCardComponent(), Props, IngredientOption, inventoryMeta(), Item, ItemDetailModal(), ItemDetailModalProps (+22 more)
 
 ### Community 42 - "moduleActivity.ts"
-Cohesion: 0.19
-Nodes (25): accentStyles, MainModuleCard(), Props, formatBusinessDateTime(), formatBusinessTime(), getInstantCache(), buildSubtitle(), BusinessItem (+17 more)
+Cohesion: 0.25
+Nodes (21): formatBusinessDateTime(), formatBusinessTime(), buildSubtitle(), BusinessItem, byDateDesc(), formatAbsoluteDateTime(), formatActivityFallback(), formatActivityTime() (+13 more)
 
 ### Community 43 - "Etapa 4: cambio único de identificador y redirecciones permanentes"
-Cohesion: 0.40
-Nodes (4): Datos, Etapa 4: cambio único de identificador y redirecciones permanentes, Integración posterior en la base principal local (no ejecutado), Verificación
+Cohesion: 0.29
+Nodes (6): Backend, Datos, Etapa 4: cambio único de identificador y redirecciones permanentes, Integración posterior en la base principal local (no ejecutado), Resolución pública, Verificación
 
 ### Community 44 - "availability.service.ts"
-Cohesion: 0.10
-Nodes (23): AgendaKey, agendaLockKey(), ALLOWED_SLOT_INTERVALS, AvailabilityService, BlockRange, computeSlots(), Db, evaluateSlot() (+15 more)
+Cohesion: 0.15
+Nodes (10): AvailabilityService, computeSlots(), evaluateSlot(), formatDateKey(), formatSlotTime(), isBlocked(), isValidDuration(), mergeWindows() (+2 more)
 
-### Community 45 - "common/guards/business-active.guard.ts"
-Cohesion: 0.18
-Nodes (4): BusinessActiveGuard, JwtAuthGuard, ReservationConflictInterceptor, ToggleTaxSettingsDto
+### Community 45 - "@nestjs/common"
+Cohesion: 0.09
+Nodes (14): JwtAuthGuard, AuthenticatedRequest, Roles(), ROLES_KEY, BusinessActiveGuard, JwtAuthGuard, RolesGuard, UpdateItemStatusDto (+6 more)
 
 ### Community 46 - "backend/package.json"
-Cohesion: 0.03
-Nodes (102): author, dependencies, argon2@^0.45.2, @aws-sdk/client-s3@^3.1063.0, bcrypt@^6.0.0, class-transformer@^0.5.1, class-validator@^0.14.3, @nestjs/common@^11.0.1 (+94 more)
+Cohesion: 0.05
+Nodes (57): author, description, devDependencies, csv-parse@^6.1.0, eslint@^9.18.0, eslint-config-prettier@^10.0.1, @eslint/eslintrc@^3.2.0, jest@^30.0.0 (+49 more)
 
 ### Community 47 - "accounting.ts"
 Cohesion: 0.09
-Nodes (29): AccountingMovementCard(), badgeForNature(), categoryFromPuc(), categoryStyles, formatCurrency(), getIconStyles(), getReadableDetail(), iconForCategory() (+21 more)
+Nodes (30): AccountingMovementCard(), badgeForNature(), categoryFromPuc(), categoryStyles, formatCurrency(), getIconStyles(), getReadableDetail(), iconForCategory() (+22 more)
 
 ### Community 48 - "Etapa 2: correo de recuperación por SMTP (Brevo Free)"
 Cohesion: 0.29
 Nodes (6): Auditoría del servicio existente (sin reescritura), Condiciones para staging, Etapa 2: correo de recuperación por SMTP (Brevo Free), Pendiente cuando haya credenciales autorizadas (distinguir tres niveles), Variables (Railway / `.env`; ver `backend/.env.example`), Verificación realizada
 
-### Community 49 - "inject_afternoon_schedules.ts"
-Cohesion: 0.07
-Nodes (11): prisma, prisma, WEEKDAYS, prisma, main(), mask(), prisma, prisma (+3 more)
-
 ### Community 50 - "PayrollNewsSheet"
-Cohesion: 0.15
-Nodes (27): activePayrollCycleLabel(), createIdempotencyKey(), DetailPanel(), EmployeeCarousel(), EmployeeManagementSheet(), employeeRole(), EmployeeStandaloneCard(), formatOneDecimalComma() (+19 more)
+Cohesion: 0.16
+Nodes (25): activePayrollCycleLabel(), createIdempotencyKey(), DetailPanel(), EmployeeCarousel(), employeeRole(), EmployeeStandaloneCard(), formatOneDecimalComma(), formatSettlementDate() (+17 more)
 
-### Community 51 - "utils.ts"
-Cohesion: 0.12
-Nodes (24): AppLayout(), AppLayoutContent(), BottomNavProps, DesktopModulePanel(), getBusinessNameServerSnapshot(), getBusinessNameSnapshot(), MODULE_ICONS, ModuleItem (+16 more)
+### Community 51 - "dependencies"
+Cohesion: 0.06
+Nodes (34): dependencies, argon2@^0.45.2, bcrypt@^6.0.0, class-transformer@^0.5.1, class-validator@^0.14.3, @nestjs/common@^11.0.1, @nestjs/config@^4.0.3, @nestjs/core@^11.0.1 (+26 more)
 
 ### Community 52 - "movimientos/page.tsx"
 Cohesion: 0.15
@@ -446,24 +454,24 @@ Cohesion: 0.07
 Nodes (23): assert, clockStart, constructor(), dom, fakeNow(), FIXED_NOW, fs, { JSDOM } (+15 more)
 
 ### Community 55 - "ref_node_assert"
-Cohesion: 0.07
-Nodes (26): assert, { test }, assert, fs, Module, path, test, ts (+18 more)
+Cohesion: 0.08
+Nodes (22): assert, fs, Module, path, test, ts, assert, data (+14 more)
 
 ### Community 56 - "useItemForm.test.cjs"
-Cohesion: 0.07
-Nodes (28): BadgeColorSelect(), ItemFormContent(), TimeSelectAMPM(), compressImageFile(), assert, CategoryHarness(), dom, exact (+20 more)
+Cohesion: 0.08
+Nodes (24): compressImageFile(), sortedIds(), assert, CategoryHarness(), dom, exact, FormHarness(), fs (+16 more)
 
 ### Community 57 - "fiscal-document.service.ts"
-Cohesion: 0.26
+Cohesion: 0.29
 Nodes (13): Tx, assertInvoiceHistory(), buyerIdentityState(), finiteAmount(), INVOICE_CLOSE_SNAPSHOT_VERSION, invoiceCloseSnapshot(), nonEmpty(), requiresLegacyInvoiceWarning() (+5 more)
 
 ### Community 59 - "reserva/[id]/page.tsx"
-Cohesion: 0.09
-Nodes (27): Contrato, CancelReservationButton(), handleConfirm(), CancelReservationButtonProps, capitalize(), formatDate(), generateMetadata(), getReservation() (+19 more)
+Cohesion: 0.15
+Nodes (20): Contrato, CancelReservationButton(), handleConfirm(), CancelReservationButtonProps, capitalize(), formatDate(), generateMetadata(), getReservation() (+12 more)
 
 ### Community 60 - "contabilidad/page.tsx"
-Cohesion: 0.15
-Nodes (21): AccountingFormErrors, buildPucPayload(), buildSelectedPucFromMovement(), ContabilidadPage(), emptyForm, formatCurrency(), getMovementAmount(), MONTH_NAMES (+13 more)
+Cohesion: 0.13
+Nodes (23): AccountingFormErrors, buildPucPayload(), buildSelectedPucFromMovement(), ContabilidadPage(), emptyForm, formatCurrency(), getMovementAmount(), MONTH_NAMES (+15 more)
 
 ### Community 61 - "SaleReceiptModal.tsx"
 Cohesion: 0.13
@@ -473,25 +481,29 @@ Nodes (23): calcTotal(), consumerTaxLabels, downloadFile(), formatDate(), format
 Cohesion: 0.22
 Nodes (11): createPrismaMock(), defaultContract(), defaultEmployee(), defaultGlobalParameter(), defaultPeriod(), enabledPeriodicPayrollPeriod(), globalParameterForReference(), normalizedOvertimeRates() (+3 more)
 
+### Community 65 - "useItemFormShared.test.cjs"
+Cohesion: 0.08
+Nodes (30): A, assert, B, C, click(), confirm(), D, dialog() (+22 more)
+
 ### Community 68 - "businessProfile.test.cjs"
 Cohesion: 0.08
 Nodes (20): assert, dom, form(), fs, { JSDOM }, login(), Module, notices (+12 more)
 
 ### Community 69 - "fiscal-documents.ts"
-Cohesion: 0.13
-Nodes (16): FiscalDocumentDetailModal(), FILTERS, FiscalDocumentsView(), FiscalViewFilter, matches(), COLOMBIAN_MUNICIPALITIES, ColombianMunicipality, fallback (+8 more)
+Cohesion: 0.14
+Nodes (18): FiscalDocumentDetailModal(), FILTERS, FiscalDocumentsView(), FiscalViewFilter, matches(), groupSalesByDate(), Props, SalesList() (+10 more)
 
 ### Community 70 - "IngredientsService"
 Cohesion: 0.15
 Nodes (4): setup(), IngredientsService, createService(), createHarness()
 
 ### Community 71 - "HomeAgenda.tsx"
-Cohesion: 0.16
-Nodes (21): AgendaEventRow(), formatTimeLabel(), FullScreenPlaceholder(), getInitial(), HomeAgenda(), renderCategoryContent(), HomeCategoryFilter, INITIAL_SUPPLIERS (+13 more)
+Cohesion: 0.09
+Nodes (37): AppLayout(), AppLayoutContent(), AgendaEventRow(), formatTimeLabel(), FullScreenPlaceholder(), getInitial(), HomeAgenda(), renderCategoryContent() (+29 more)
 
 ### Community 72 - "CreateItemDto"
 Cohesion: 0.05
-Nodes (18): reflect-metadata@^0.2.2, BadgeInput, CreateItemDto, ScheduleInput, SharedScheduleInput, ItemCatalogFieldsDto, pipe, BadgeInput (+10 more)
+Nodes (9): BadgeInput, CreateItemDto, ScheduleInput, SharedScheduleInput, ItemCatalogFieldsDto, pipe, BadgeInput, UpdateItemDto (+1 more)
 
 ### Community 73 - "SaleCreateModal.tsx"
 Cohesion: 0.12
@@ -499,43 +511,47 @@ Nodes (19): AppointmentLookupModal(), formatDate(), minutesToTime(), Props, Publ
 
 ### Community 74 - "PublicService"
 Cohesion: 0.14
-Nodes (5): createRoutes(), assertNoHiddenPrices(), createService(), PublicService, createService()
+Nodes (4): createRoutes(), createService(), PublicService, createService()
 
 ### Community 75 - "SessionBoundary.test.cjs"
-Cohesion: 0.11
-Nodes (14): A, ADMIN, assert, B, dom, fs, { JSDOM }, jwt() (+6 more)
+Cohesion: 0.07
+Nodes (28): Autenticación: `/admin`, T7.a y estado final de las Etapas 1 y 2, Causas raíz y correcciones, Estado de las Etapas, No verificado (requiere navegador real), Pruebas, Recomendaciones para staging, Riesgos pendientes, AdminLayout() (+20 more)
 
 ### Community 76 - "accounting.service.spec.ts"
 Cohesion: 0.13
-Nodes (18): clase(), createManualService(), createService(), createSummaryService(), cuenta(), grupo(), pucCuenta(), pucSubcuenta() (+10 more)
+Nodes (17): clase(), createManualService(), createService(), createSummaryService(), cuenta(), grupo(), pucCuenta(), pucSubcuenta() (+9 more)
 
 ### Community 77 - "SalesChatComposer.test.cjs"
 Cohesion: 0.11
 Nodes (12): assert, catalog, dom, fs, { JSDOM }, Module, path, React (+4 more)
 
-### Community 78 - "AuthRateLimitGuard"
-Cohesion: 0.08
-Nodes (12): @nestjs/core@^11.0.1, @nestjs/platform-express@^11.0.1, Args, authProxyTrust(), AuthRateLimitGuard, fixture(), isolatedConfig(), makeDatabase() (+4 more)
+### Community 78 - "proxy-address-security.test.cjs"
+Cohesion: 0.11
+Nodes (8): Args, authProxyTrust(), RolesGuard, bootstrap(), assert, proxyAddress, test, @nestjs/core
+
+### Community 79 - "SharedSchedulePanel.tsx"
+Cohesion: 0.24
+Nodes (18): ConfirmDialog(), List(), names(), SharedAgendaOffNotice(), SharedScheduleDialog(), SharedSchedulePanel(), bundleOf(), conflictDate() (+10 more)
 
 ### Community 80 - "frontend/package.json"
-Cohesion: 0.06
-Nodes (44): eslintConfig, dependencies, html2canvas-pro@^2.0.2, jspdf@^4.1.0, jspdf-autotable@^5.0.7, lucide-react@^0.564.0, next@16.4.6, react@19.2.3 (+36 more)
+Cohesion: 0.08
+Nodes (31): eslintConfig, devDependencies, eslint@^9, eslint-config-next@16.4.6, jsdom@^29.1.1, tailwindcss@^4, @tailwindcss/postcss@^4, @testing-library/dom@^10.4.2 (+23 more)
 
 ### Community 81 - "inventory.service.ts"
 Cohesion: 0.08
-Nodes (22): IngredientOperationalState, isIngredientOperational(), CreateInventoryInitialDto, ApplyInventoryMovementInput, InventoryRequirement, ItemSellability, ItemSellabilityRequest, ItemSellabilityStatus (+14 more)
+Nodes (22): IngredientOperationalState, isIngredientOperational(), CreateInventoryPurchaseReturnDto, ApplyInventoryMovementInput, InventoryRequirement, ItemSellability, ItemSellabilityRequest, ItemSellabilityStatus (+14 more)
 
 ### Community 82 - "ReservationSlotPicker.tsx"
 Cohesion: 0.11
-Nodes (31): Item, ItemType, ProductCard(), PublicStorePage(), cn(), ReservationData, ReservationDrawer(), handleConfirm() (+23 more)
+Nodes (29): Item, ItemType, ProductCard(), PublicStorePage(), cn(), ReservationData, ReservationDrawer(), handleConfirm() (+21 more)
 
-### Community 83 - "[slug]/page.tsx"
-Cohesion: 0.31
-Nodes (9): decodeSlug(), FALLBACK_METADATA, generateMetadata(), getStoreItems(), Page(), Props, resolveStore, SearchParams (+1 more)
+### Community 83 - ".update"
+Cohesion: 0.29
+Nodes (3): toBookingConflict(), lifecycleConflict(), lockOwnedOrder()
 
 ### Community 84 - "movements-ui.ts"
-Cohesion: 0.13
-Nodes (17): MovementBreakdownList(), formatARS(), formatPct(), MovementFormulaAccordion(), OPTIONS, mapMovementMetrics(), safeNum(), formatLocalDate() (+9 more)
+Cohesion: 0.19
+Nodes (12): OPTIONS, mapMovementMetrics(), safeNum(), formatLocalDate(), pad(), periodRange, BreakdownItem, CompositionFormula (+4 more)
 
 ### Community 85 - "ProductsController"
 Cohesion: 0.15
@@ -546,56 +562,52 @@ Cohesion: 0.11
 Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+10 more)
 
 ### Community 87 - "fiscal-document.service.spec.ts"
-Cohesion: 0.14
+Cohesion: 0.20
 Nodes (4): order(), FiscalDocumentRecoveryService, setup(), setupRetryFlow()
 
 ### Community 88 - "📊 Resumen de la Auditoría Actual"
-Cohesion: 0.09
-Nodes (14): SalesOrderLineInputDto, Backend, 🛠️ Cambios Propuestos, Frontend, [MODIFY] [order-line-input.dto.ts](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/backend/src/sales/dto/order-line-input.dto.ts), [MODIFY] [SaleCreateModal.tsx](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/frontend/src/components/sales/SaleCreateModal.tsx), [MODIFY] [sales.service.ts](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/backend/src/sales/sales.service.ts), [MODIFY] [SalesChatComposer.tsx](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/frontend/src/components/sales/SalesChatComposer.tsx) (+6 more)
+Cohesion: 0.14
+Nodes (13): Backend, 🛠️ Cambios Propuestos, Frontend, [MODIFY] [order-line-input.dto.ts](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/backend/src/sales/dto/order-line-input.dto.ts), [MODIFY] [SaleCreateModal.tsx](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/frontend/src/components/sales/SaleCreateModal.tsx), [MODIFY] [sales.service.ts](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/backend/src/sales/sales.service.ts), [MODIFY] [SalesChatComposer.tsx](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/frontend/src/components/sales/SalesChatComposer.tsx), [NEW] [sales-price-history.spec.ts](file:///c:/Users/I-MAG/Desktop/Proyecto%20de%20Gestion%20Workana/backend/src/sales/sales-price-history.spec.ts) (+5 more)
 
 ### Community 90 - "Verificación independiente de Etapa 1 — 30 de octubre de 2026"
 Cohesion: 0.08
 Nodes (23): Cambios y compatibilidad, Despliegue seguro (no ejecutado), Etapa 1 — Implementación y validación, Inventario de archivos, Pruebas pendientes y aceptación en staging, Pruebas realizadas, Rate limiting: contrato y activación, Riesgos residuales (+15 more)
 
 ### Community 91 - "item-catalog.ts"
-Cohesion: 0.21
-Nodes (13): CATEGORY_FIELDS, invalidCategory(), ItemCategoryInput, optionalText(), resolveCategoryFields(), SUBCATEGORIES_BY_CATEGORY, ITEM_CATEGORIES, ItemCatalogCategory (+5 more)
+Cohesion: 0.20
+Nodes (14): CATEGORY_FIELDS, invalidCategory(), ItemCategoryInput, optionalText(), resolveCategoryFields(), SUBCATEGORIES_BY_CATEGORY, ITEM_CATEGORIES, ItemCatalogCategory (+6 more)
 
 ### Community 93 - "scripts"
 Cohesion: 0.12
 Nodes (16): scripts, build, fiscal:reconcile-accepted, format, lint, migrate:images:r2, prisma:backfill:item-stock, start (+8 more)
 
 ### Community 94 - "movements.controller.ts"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (7): CreateMovementDto, MovementType, EXPENSE, INCOME, MovementsController, MovementsModule, MovementsService
 
-### Community 95 - "businesses.controller.ts"
-Cohesion: 0.13
-Nodes (8): AuthenticatedRequest, UpdateBusinessSlugDto, Roles(), ROLES_KEY, RolesGuard, assert, proxyAddress, test
-
-### Community 97 - "TaxPreviewDto"
-Cohesion: 0.12
-Nodes (3): CancelPublicReservationDto, TaxPreviewCartItemDto, TaxPreviewDto
+### Community 96 - "PushNotificationsService"
+Cohesion: 0.06
+Nodes (12): AuthorizePushDto, PushStatusDto, BrowserPushSubscriptionDto, PushSubscriptionKeysDto, RegisterPushSubscriptionDto, TestPushDto, UnregisterPushSubscriptionDto, UpdatePushPreferencesDto (+4 more)
 
 ### Community 98 - "SimpleProductDetailSheet.tsx"
-Cohesion: 0.18
-Nodes (16): Paso 1 — Ensayo con respaldo restaurado (antes del corte), KardexList(), movementMeta(), purchaseModeBadge(), isValidDecimalString(), normalizeDecimalInput(), Props, SimpleProductDetailSheet() (+8 more)
+Cohesion: 0.25
+Nodes (12): KardexList(), movementMeta(), purchaseModeBadge(), isValidDecimalString(), normalizeDecimalInput(), Props, SimpleProductDetailSheet(), TabType (+4 more)
 
 ### Community 99 - "cn"
-Cohesion: 0.11
-Nodes (18): SummaryCard(), Action, InventoryQuickActions(), colors, Item, MovementCompositionChart(), MovementKpiCard(), palette (+10 more)
+Cohesion: 0.06
+Nodes (38): HOME_THREADS, HomeThread, accentStyles, Props, ThreadItem(), ThreadList(), accentStyles, MainModuleCard() (+30 more)
 
 ### Community 101 - "FactusProvider"
 Cohesion: 0.21
 Nodes (4): CachedToken, FactusCredentials, FactusDownloadedArtifact, FactusProvider
 
 ### Community 102 - "nomina/page.tsx"
-Cohesion: 0.07
-Nodes (35): ActivePayrollCycle, AdjustmentsDraft, canPreparePayrollPeriod(), choosePayrollPeriod(), ContractDraft, createContractOnlyTabs, createEmployeeOnlyTabs, createEmployeeTabs (+27 more)
+Cohesion: 0.08
+Nodes (30): ActivePayrollCycle, AdjustmentsDraft, ContractDraft, createContractOnlyTabs, createEmployeeOnlyTabs, createEmployeeTabs, dateOnlyUtc(), EmployeeDraft (+22 more)
 
 ### Community 103 - "run-reservations-isolated.cjs"
-Cohesion: 0.05
-Nodes (43): bcrypt, command(), crypto, docker(), fs, os, password, path (+35 more)
+Cohesion: 0.08
+Nodes (27): bcrypt, command(), crypto, docker(), fs, os, password, path (+19 more)
 
 ### Community 104 - "compilerOptions"
 Cohesion: 0.14
@@ -603,15 +615,15 @@ Nodes (13): compilerOptions, emitDecoratorMetadata, esModuleInterop, experimenta
 
 ### Community 105 - "SimpleTaxCalculateDto"
 Cohesion: 0.14
-Nodes (11): SimpleTaxCalculateDto, SimpleTaxPaymentMethod, BANK, CASH, SimpleTaxPayPeriodDto, SimpleTaxUpdatePeriodDto, CalculationInput, ELECTRONIC_PAYMENTS_DISCOUNT_RATE (+3 more)
+Nodes (6): SimpleTaxCalculateDto, SimpleTaxPaymentMethod, BANK, CASH, SimpleTaxPayPeriodDto, SimpleTaxUpdatePeriodDto
 
 ### Community 107 - "lifecycle.test.cjs"
 Cohesion: 0.16
 Nodes (11): assert, fs, loader(), load(), logoutHarness(), path, sandboxWith(), swHarness() (+3 more)
 
-### Community 108 - "AdminBusinessThread.tsx"
-Cohesion: 0.18
-Nodes (12): InactiveBusinessesPage(), ActiveBusinessesPage(), AdminBusinessThread(), Business, Props, Business, BusinessChatItem(), Props (+4 more)
+### Community 108 - "react"
+Cohesion: 0.06
+Nodes (26): InactiveBusinessesPage(), ActiveBusinessesPage(), AdminBusinessThread(), Business, Props, Business, BusinessChatItem(), Props (+18 more)
 
 ### Community 109 - "tsconfig.build.json"
 Cohesion: 0.29
@@ -623,71 +635,75 @@ Nodes (15): CreateReservationDto, newReservationPolicy(), Bloque 2.2.1: validaci
 
 ### Community 111 - "F1.3 — Categorías inteligentes: implementación local para revisión"
 Cohesion: 0.17
-Nodes (11): Alcance, Diseño, F1.3 — Categorías inteligentes: implementación local para revisión, Funcionamiento, Pruebas ejecutadas, Revisión visual, Riesgos pendientes, Usadas recientemente (+3 more)
+Nodes (11): Alcance, Diseño, F1.3 — Categorías inteligentes: implementación local para revisión, Funcionamiento, Pruebas ejecutadas, Revisión visual, Riesgos pendientes, Sugerencia por nombre (+3 more)
+
+### Community 112 - "sales.controller.ts"
+Cohesion: 0.09
+Nodes (4): AddOrderItemDto, OrderOptionSelectionInputDto, SalesOrderLineInputDto, UpdateOrderItemDto
 
 ### Community 114 - "ToastLimitListener.test.cjs"
 Cohesion: 0.12
 Nodes (9): assert, dom, fs, hot, { JSDOM }, React, { render, screen, act, cleanup }, { test, afterEach } (+1 more)
 
 ### Community 115 - "itemHelpers.ts"
-Cohesion: 0.21
-Nodes (11): copyDay(), createInitialWeek(), generateCreationId(), INITIAL_WEEK, minutesToTime(), rangesOverlap(), setDayActive(), assert (+3 more)
+Cohesion: 0.15
+Nodes (15): BadgeColorSelect(), ItemFormContent(), TimeSelectAMPM(), ScheduleModeSelector(), copyDay(), createInitialWeek(), generateCreationId(), INITIAL_WEEK (+7 more)
 
-### Community 116 - "push-notifications.controller.ts"
+### Community 116 - "shared-schedule.ts"
 Cohesion: 0.20
-Nodes (6): AuthorizePushDto, PushStatusDto, TestPushDto, UnregisterPushSubscriptionDto, UpdatePushPreferencesDto, AuthenticatedRequest
+Nodes (18): applySharedSchedule(), assertNoConflicts(), currentOthers(), eligible(), invalid(), leaveGroup(), lockMembership(), MemberRow (+10 more)
 
 ### Community 117 - "jest"
 Cohesion: 0.22
 Nodes (9): jest, collectCoverageFrom, coverageDirectory, moduleFileExtensions, rootDir, testEnvironment, testRegex, transform (+1 more)
 
 ### Community 118 - "accounting.service.ts"
-Cohesion: 0.10
-Nodes (17): AccountingItemType, EXPENSE_GROUPS, ExpenseGroupDefinition, MANUAL_PAID_OUTFLOW_DEFAULTS, MovementWithPucRelations, ORDER_ACCOUNTING_DEFAULTS, OrderForPosting, PostingLine (+9 more)
+Cohesion: 0.11
+Nodes (13): AccountingItemType, EXPENSE_GROUPS, ExpenseGroupDefinition, MANUAL_PAID_OUTFLOW_DEFAULTS, MovementWithPucRelations, ORDER_ACCOUNTING_DEFAULTS, OrderForPosting, PostingLine (+5 more)
 
-### Community 120 - "RegisterPushSubscriptionDto"
-Cohesion: 0.18
-Nodes (3): BrowserPushSubscriptionDto, PushSubscriptionKeysDto, RegisterPushSubscriptionDto
+### Community 120 - "run-reservations-isolated.cjs"
+Cohesion: 0.15
+Nodes (16): command(), crypto, docker(), fs, lifecycleMigrations, os, password, path (+8 more)
 
 ### Community 121 - "businesses.service.ts"
-Cohesion: 0.04
-Nodes (43): BusinessSlugQueryDto, IsBusinessSlug(), RegisterBusinessDto, ADMIN_FACTUS_SELECT, adminFactusView(), ALLOWED_LOGO_MIME_TYPES, ALLOWED_SOCIAL_TYPES, BUSINESS_PROFILE_SELECT (+35 more)
+Cohesion: 0.08
+Nodes (28): setup(), technicalConfiguration, ADMIN_FACTUS_SELECT, ALLOWED_LOGO_MIME_TYPES, ALLOWED_SOCIAL_TYPES, BUSINESS_PROFILE_SELECT, cleanOptionalHexColor(), cleanOptionalString() (+20 more)
 
 ### Community 122 - "sales-price-history.spec.ts"
 Cohesion: 0.43
 Nodes (7): createSalesService(), fn(), mockAccountingService(), mockInventoryService(), mockItemOptionsService(), mockPrisma(), mockTaxService()
 
 ### Community 123 - "RegisterForm.tsx"
-Cohesion: 0.16
-Nodes (19): ForgotPasswordPage(), RegisterPage(), ResetPasswordPage(), PasswordRequirements(), ValidCheck(), ForgotPasswordForm(), ResetPasswordForm(), submit() (+11 more)
+Cohesion: 0.14
+Nodes (22): ForgotPasswordPage(), RegisterPage(), ResetPasswordPage(), Availability, BusinessSlugField(), customSlugError(), Props, PasswordRequirements() (+14 more)
 
-### Community 124 - "salePresentation.test.cjs"
-Cohesion: 0.12
-Nodes (11): assert, dom, fs, { JSDOM }, Module, path, React, { render, screen, fireEvent, cleanup } (+3 more)
+### Community 124 - "SaleCard.tsx"
+Cohesion: 0.09
+Nodes (28): CardActionsMenu(), cardMenuActionClass, menuPosition(), FiscalDocumentMenu(), Props, calcTotal(), formatAppointment(), formatDisplayMoney() (+20 more)
 
-### Community 126 - "WhatsappComposer.tsx"
+### Community 125 - "publicCatalog.ts"
+Cohesion: 0.17
+Nodes (13): CartItem, CartSummary(), Props, COUNTRY_RULES, CountryConfig, validatePhoneNumber(), ConsultationLine, consultationUrl() (+5 more)
+
+### Community 126 - "dependencies"
 Cohesion: 0.16
-Nodes (12): PayrollComposerFooterBar(), PayrollSheetFooter(), PayrollChatActionBar(), Props, ButtonVariant, InputKind, leftIcons, LeftIconVariant (+4 more)
+Nodes (15): dependencies, html2canvas-pro@^2.0.2, jspdf@^4.1.0, jspdf-autotable@^5.0.7, lucide-react@^0.564.0, next@16.4.6, react@19.2.3, react-hot-toast@^2.6.0 (+7 more)
 
 ### Community 127 - "CartSummary.test.cjs"
-Cohesion: 0.12
-Nodes (12): jsdom@^29.1.1, assert, dom, fs, { JSDOM }, Module, path, React (+4 more)
+Cohesion: 0.13
+Nodes (10): assert, dom, fs, { JSDOM }, Module, path, React, {render,screen,fireEvent,cleanup} (+2 more)
 
-### Community 128 - "MovementForm.tsx"
-Cohesion: 0.17
-Nodes (19): ALL_ACTIONS, isPositiveDecimal(), MovementAction, MovementForm(), normalizeDecimalInput(), Props, PurchaseOption, formatQuantity() (+11 more)
+### Community 128 - "CustomSelect.tsx"
+Cohesion: 0.39
+Nodes (6): MunicipalitySelect(), Props, CustomSelect(), CustomSelectOption, normalizeSearchValue(), Props
 
 ### Community 129 - "ReservationSlotPicker.test.cjs"
-Cohesion: 0.12
-Nodes (13): @testing-library/react@^16.3.3, assert, dom, fs, { JSDOM }, Module, path, React (+5 more)
+Cohesion: 0.14
+Nodes (11): assert, dom, fs, { JSDOM }, Module, path, React, { render, screen, fireEvent, cleanup, act } (+3 more)
 
 ### Community 130 - "nest-cli.json"
 Cohesion: 0.33
 Nodes (5): collection, compilerOptions, deleteOutDir, $schema, sourceRoot
-
-### Community 131 - "SettingsService"
-Cohesion: 0.18
-Nodes (7): SIMPLE_REGIME_NOT_AVAILABLE, SIMPLE_REGIME_NOT_AVAILABLE_MESSAGE, SimpleRegimeNotAvailableException, FiscalMunicipality, getFactusMunicipalities(), deriveIncomeTaxDeclarant(), SettingsService
 
 ### Community 132 - "DayPickerCalendar.tsx"
 Cohesion: 0.21
@@ -698,12 +714,12 @@ Cohesion: 0.17
 Nodes (11): Abuso de correo, ADMIN, Cambios, Condiciones antes de staging, Contabilidad de la cuota de correo, Datos y compatibilidad, Dependencias, Etapa 2: correcciones posteriores a la auditoría (+3 more)
 
 ### Community 134 - "class-validator"
-Cohesion: 0.13
-Nodes (6): normalizeDecimalString(), normalizeIngredientUnit(), InventorySummaryQueryDto, ReplaceServiceConsumptionDto, class-transformer, class-validator
+Cohesion: 0.11
+Nodes (7): normalizeDecimalString(), normalizeIngredientUnit(), InventorySummaryQueryDto, ReplaceServiceConsumptionDto, validRequest, class-transformer, class-validator
 
-### Community 135 - "reservation-booking.spec.ts"
-Cohesion: 0.14
-Nodes (25): RESERVATION_ERRORS, weekdayOf(), WEEKDAYS, win(), ANCHOR_RESERVATION_ID, BUSINESS_ID, createFakePrisma(), day() (+17 more)
+### Community 135 - "public.service.ts"
+Cohesion: 0.06
+Nodes (49): AgendaKey, agendaLockKey(), ALLOWED_SLOT_INTERVALS, BlockRange, Db, LEGACY_STEP_OPTIONS, legacySlotInterval(), MinuteRange (+41 more)
 
 ### Community 136 - "temp-logic-test.js"
 Cohesion: 0.50
@@ -717,13 +733,9 @@ Nodes (13): AppApiError, assert, dom, fs, { JSDOM }, Module, navigation, notices
 Cohesion: 0.29
 Nodes (6): Estado y alcance, Etapa 2: identificadores públicos reservados, Futuro despliegue Railway — documentación, no ejecución, Migración y evidencia local, Reproducción segura, Resultados y diagnóstico
 
-### Community 141 - "getErrorMessage"
-Cohesion: 0.26
-Nodes (10): NuevoIngredientePage(), ConsumptionHistoryTab(), formatOccurredAt(), Props, getErrorMessage(), ConsumptionHistoryLine, createIngredient(), CreateIngredientDto (+2 more)
-
 ### Community 153 - "puc.ts"
-Cohesion: 0.17
-Nodes (11): getPucClases(), getPucCuentas(), getPucGrupos(), getPucSubcuentas(), listClases, listGrupos, PucClase, PucCuenta (+3 more)
+Cohesion: 0.18
+Nodes (10): getPucClases(), getPucCuentas(), getPucGrupos(), getPucSubcuentas(), listClases, listGrupos, PucClase, PucCuenta (+2 more)
 
 ### Community 154 - "Nueva Venta: registro retrospectivo de servicios"
 Cohesion: 0.13
@@ -750,8 +762,8 @@ Cohesion: 0.20
 Nodes (9): Archivos de implementación y pruebas, Contrato, Estado final y dictamen, F1.5 — Servicios sin agenda: implementación local, Formulario y precio, Motivo de los cambios en transacciones de SalesService, Pendientes y F1.8, Reservas, transiciones y comercio (+1 more)
 
 ### Community 162 - "reservation-lifecycle.ts"
-Cohesion: 0.12
-Nodes (36): ActionBlock, actionPolicy(), block(), cancellationReason(), commercialBlock(), CommercialEvidence, completionBlock(), emptyEvidence() (+28 more)
+Cohesion: 0.13
+Nodes (31): ActionBlock, actionPolicy(), block(), cancellationReason(), commercialBlock(), completionBlock(), emptyEvidence(), freeCompletionBlock() (+23 more)
 
 ### Community 163 - "Casos reproducibles y evidencia de ejecución"
 Cohesion: 0.22
@@ -790,8 +802,8 @@ Cohesion: 0.29
 Nodes (6): Aclaración de concurrencia, Alcance y decisión, Build limpio y reproducción, Formatos y comportamiento, Remediación acotada de sharp y build backend, Selección previa de versión
 
 ### Community 173 - "react-hot-toast"
-Cohesion: 0.27
-Nodes (8): metadata, RootLayout(), viewport, getInternalSaleUrl(), PushForegroundListener(), PushMessage, ToastLimitListener(), react-hot-toast
+Cohesion: 0.13
+Nodes (9): metadata, RootLayout(), viewport, nextConfig, getInternalSaleUrl(), PushForegroundListener(), PushMessage, ToastLimitListener() (+1 more)
 
 ### Community 176 - "tsconfig.spec.json"
 Cohesion: 0.29
@@ -818,8 +830,8 @@ Cohesion: 0.36
 Nodes (8): CarritoPage(), CartCard(), CartItem, CheckoutSummary(), MOCK_CART, Row(), buildWhatsAppUrl(), formatSaleMessage()
 
 ### Community 183 - "Preparación para producción — pruebas, dependencias, runtime y procedimiento"
-Cohesion: 0.15
-Nodes (12): 1. Pruebas oficiales, 2. Dependencias: `npm audit --omit=dev` (7 altas, 2 bajas), 3. Runtime productivo y sharp 0.35.5, 4. Procedimiento de despliegue y recuperación (no ejecutado), 5. Pendientes por criticidad, 6. Decisión, Build y start de Railway (recomendación; no se modificó nada), Paso 0 — Consultas de solo lectura (antes del día del corte) (+4 more)
+Cohesion: 0.14
+Nodes (13): 1. Pruebas oficiales, 2. Dependencias: `npm audit --omit=dev` (7 altas, 2 bajas), 3. Runtime productivo y sharp 0.35.5, 4. Procedimiento de despliegue y recuperación (no ejecutado), 5. Pendientes por criticidad, 6. Decisión, Build y start de Railway (recomendación; no se modificó nada), Paso 0 — Consultas de solo lectura (antes del día del corte) (+5 more)
 
 ### Community 185 - "Inventario funcional — Nómina Colombia"
 Cohesion: 0.40
@@ -841,17 +853,13 @@ Nodes (4): Matriz normativa y vigencias, Registro de fuentes, Reglas contrastada
 Cohesion: 0.50
 Nodes (4): Comparación de fórmulas: sistema, cliente y norma, Devengos, descuentos y aportes, Errores de la referencia del cliente que no deben implementarse, Prestaciones, liquidaciones y costo
 
-### Community 192 - "mi-negocio/page.tsx"
-Cohesion: 0.36
-Nodes (8): MiNegocioPage(), MiNegocioPageContent(), notify(), ItemCard, MiNegocioChatComposer(), MiNegocioChatComposerProps, timeToMinutes(), getRecipesBulk()
+### Community 192 - "lucide-react"
+Cohesion: 0.12
+Nodes (26): HomePage(), MODULE_ICONS, MiNegocioPage(), MiNegocioPageContent(), notify(), ConsumptionHistoryTab(), formatOccurredAt(), Props (+18 more)
 
 ### Community 193 - "Entrega para revisión — 17/11/2026"
 Cohesion: 0.22
 Nodes (8): Archivos de implementación modificados, Cambios funcionales y contratos, Carrera reproducida antes de modificar transacciones, Entrega para revisión — 17/11/2026, Estado de Git, F1.2-A — Verificación, Pruebas y evidencia, Riesgos pendientes y dictamen
-
-### Community 198 - "CreateInventoryAdjustmentDto"
-Cohesion: 0.08
-Nodes (3): CreateInventoryAdjustmentDto, CreateInventoryPurchaseDto, CreateInventoryPurchaseReturnDto
 
 ### Community 205 - "Etapa 3: dirección pública durante el registro"
 Cohesion: 0.33
@@ -861,37 +869,93 @@ Nodes (5): Archivos, Base utilizada y límites, Contratos y flujo, Etapa 3: dire
 Cohesion: 0.33
 Nodes (5): Acciones y recorridos, Bloque 2.1.2 — estados visuales y menú de servicios, Interacción móvil y accesibilidad, Selección del badge, Verificación
 
+### Community 208 - "lib/api.ts"
+Cohesion: 0.24
+Nodes (9): HomeLayout(), LogoutButton(), getUserId(), messageFromErrorBody(), getToken(), handleSessionExpired(), logoutAndRedirect(), removeToken() (+1 more)
+
+### Community 211 - "business-slug.ts"
+Cohesion: 0.29
+Nodes (7): BUSINESS_SLUG_PATTERN, generateBusinessSlug(), RESERVED_BUSINESS_SLUGS, validateCustomBusinessSlug(), generateSlug(), runTests(), testCases
+
+### Community 212 - "RegisterBusinessDto"
+Cohesion: 0.21
+Nodes (3): BusinessSlugQueryDto, IsBusinessSlug(), RegisterBusinessDto
+
+### Community 214 - "retryBusinessSlugTransaction"
+Cohesion: 0.26
+Nodes (4): businessSlugChangeUsed(), businessSlugTaken(), retryBusinessSlugTransaction(), Implementación e inventario de escrituras
+
+### Community 216 - ".update"
+Cohesion: 0.27
+Nodes (3): assertReservableSchedule(), servicePolicyData(), sharedScheduleOf()
+
 ### Community 218 - "F1.2-B — implementación local para revisión"
 Cohesion: 0.25
 Nodes (7): Archivos, Componentes y funcionamiento, Contratos y alcance, Dictamen, F1.2-B — implementación local para revisión, Revisión visual y riesgos pendientes, Validación ejecutada
 
 ### Community 219 - "CreatePublicOrderDto"
-Cohesion: 0.21
+Cohesion: 0.23
 Nodes (3): CreatePublicOrderDto, OptionSelectionInput, OrderItemInput
+
+### Community 220 - "BusinessDetailPage.tsx"
+Cohesion: 0.32
+Nodes (8): BusinessPage(), BusinessDetail, BusinessDetailPage(), DetailItem(), Props, FactusEntitlementCard(), AdminFactus, saveFactusEntitlement()
+
+### Community 222 - "backend/eslint.config.mjs"
+Cohesion: 0.22
+Nodes (8): @eslint/js@^9.18.0, eslint-plugin-prettier@^5.2.2, globals@^16.0.0, typescript-eslint@^8.20.0, @eslint/js, eslint-plugin-prettier, globals, typescript-eslint
+
+### Community 227 - "employeeName"
+Cohesion: 0.29
+Nodes (8): ContractManagementSheet(), EmployeeManagementSheet(), employeeName(), findActiveContractForMonth(), formatCivilDate(), initials(), isoDate(), SettlementSimulationSheet()
+
+### Community 229 - "users.module.ts"
+Cohesion: 0.33
+Nodes (3): UsersController, UsersModule, Auditoría sin cambios necesarios
 
 ### Community 230 - "Limpieza visual final de Nueva Venta"
 Cohesion: 0.40
 Nodes (4): Archivos modificados en esta iteración, Limitación, Limpieza visual final de Nueva Venta, Resultados
 
+### Community 232 - "PayrollRecordWizardSheet"
+Cohesion: 0.43
+Nodes (7): canPreparePayrollPeriod(), choosePayrollPeriod(), defaultOvertimeHours(), isPeriodicPayrollEnabled(), LegacyHeaderCalendar(), payrollMonthIndex(), PayrollRecordWizardSheet()
+
+### Community 233 - "publicPreview.ts"
+Cohesion: 0.38
+Nodes (5): asFiniteNumber(), normalizePublicTaxPreview(), REQUIRED_TOTALS, assert, test
+
+### Community 235 - "parseAccountingDate"
+Cohesion: 0.60
+Nodes (4): businessDateAtCurrentTime(), CivilDateTime, dateTimeParts(), parseAccountingDate()
+
+### Community 236 - "owner.ts"
+Cohesion: 0.53
+Nodes (5): openDb(), PushOwner, shouldWriteOwner(), syncPushOwner(), writeOwner()
+
+### Community 237 - "migrate-item-images-to-r2.ts"
+Cohesion: 0.40
+Nodes (3): @aws-sdk/client-s3@^3.1063.0, prisma, @aws-sdk/client-s3
+
 ## Knowledge Gaps
 - **10 isolated node(s):** `EXPENSE`, `COST`, `CASH`, `TRANSFER`, `INCOME` (+5 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1805 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **70 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1829 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **78 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `react` to `MovementForm.tsx`, `ReservationSlotPicker.test.cjs`, `IngredientDetailSheet.tsx`, `inventory.ts`, `DayPickerCalendar.tsx`, `ExpandableRecipeCard.tsx`, `rut-impuestos/page.tsx`, `RecoveryForms.test.cjs`, `tienda/page.tsx`, `ItemFormContent.tsx`, `getErrorMessage`, `api`, `usePushNotifications.ts`, `PublicStoreClient.tsx`, `inventario/page.tsx`, `SalesChatComposer.tsx`, `types/sales.ts`, `lib/api.ts`, `perfil/page.tsx`, `regimen-simple/page.tsx`, `PublicStoreClient.test.cjs`, `factusEntitlement.test.cjs`, `ManualPaidOutflowSheet.tsx`, `AccountingChatComposer.tsx`, `ItemCategoryPicker.tsx`, `react`, `moduleActivity.ts`, `react-hot-toast`, `utils.ts`, `movimientos/page.tsx`, `cancelReservation.test.cjs`, `carrito/page.tsx`, `useItemForm.test.cjs`, `reserva/[id]/page.tsx`, `contabilidad/page.tsx`, `SaleReceiptModal.tsx`, `mi-negocio/page.tsx`, `businessProfile.test.cjs`, `fiscal-documents.ts`, `HomeAgenda.tsx`, `SaleCreateModal.tsx`, `SessionBoundary.test.cjs`, `SalesChatComposer.test.cjs`, `frontend/package.json`, `ReservationSlotPicker.tsx`, `[slug]/page.tsx`, `movements-ui.ts`, `SimpleProductDetailSheet.tsx`, `cn`, `nomina/page.tsx`, `AdminBusinessThread.tsx`, `ToastLimitListener.test.cjs`, `RegisterForm.tsx`, `salePresentation.test.cjs`, `WhatsappComposer.tsx`, `CartSummary.test.cjs`?**
-  _High betweenness centrality (0.153) - this node is a cross-community bridge._
+- **Why does `react` connect `react` to `CustomSelect.tsx`, `ReservationSlotPicker.test.cjs`, `inventory.ts`, `SaleTaxPanel.tsx`, `DayPickerCalendar.tsx`, `AppHeader`, `ExpandableRecipeCard.tsx`, `rut-impuestos/page.tsx`, `RecoveryForms.test.cjs`, `tienda/page.tsx`, `ItemFormContent.tsx`, `api`, `usePushNotifications.ts`, `PublicStoreClient.tsx`, `inventario/page.tsx`, `SalesChatComposer.tsx`, `types/sales.ts`, `getSessionContext`, `perfil/page.tsx`, `regimen-simple/page.tsx`, `PublicStoreClient.test.cjs`, `factusEntitlement.test.cjs`, `ManualPaidOutflowSheet.tsx`, `AccountingChatComposer.tsx`, `ItemCategoryPicker.tsx`, `react`, `moduleActivity.ts`, `react-hot-toast`, `movimientos/page.tsx`, `cancelReservation.test.cjs`, `carrito/page.tsx`, `useItemForm.test.cjs`, `reserva/[id]/page.tsx`, `contabilidad/page.tsx`, `SaleReceiptModal.tsx`, `lucide-react`, `useItemFormShared.test.cjs`, `businessProfile.test.cjs`, `HomeAgenda.tsx`, `SaleCreateModal.tsx`, `SessionBoundary.test.cjs`, `SalesChatComposer.test.cjs`, `SharedSchedulePanel.tsx`, `lib/api.ts`, `frontend/package.json`, `ReservationSlotPicker.tsx`, `movements-ui.ts`, `BusinessDetailPage.tsx`, `SimpleProductDetailSheet.tsx`, `cn`, `nomina/page.tsx`, `F1.3 — Categorías inteligentes: implementación local para revisión`, `ToastLimitListener.test.cjs`, `RegisterForm.tsx`, `SaleCard.tsx`, `publicCatalog.ts`, `dependencies`, `CartSummary.test.cjs`?**
+  _High betweenness centrality (0.167) - this node is a cross-community bridge._
 - **What connects `EXPENSE`, `COST`, `CASH` to the rest of the system?**
   _10 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `PayrollService` be split into smaller, more focused modules?**
   _Cohesion score 0.052781289506953225 - nodes in this community are weakly interconnected._
-- **Why does `@nestjs/common` connect `@nestjs/common` to `payroll.service.ts`, `SettingsService`, `ItemOptionsService`, `@prisma/client`, `reservation-booking.spec.ts`, `class-validator`, `password-recovery.e2e-spec.ts`, `web-push.transport.ts`, `reservation-lifecycle.ts`, `FeatureFlagsService`, `ItemsService`, `availability.service.ts`, `common/guards/business-active.guard.ts`, `backend/package.json`, `fiscal-document.service.ts`, `payroll.service.spec.ts`, `simple-tax.service.spec.ts`, `CreateItemDto`, `AuthRateLimitGuard`, `inventory.service.ts`, `businesses-factus.spec.ts`, `ProductsController`, `fiscal-document.service.spec.ts`, `item-catalog.ts`, `movements.controller.ts`, `businesses.controller.ts`, `TaxPreviewDto`, `FactusProvider`, `SimpleTaxCalculateDto`, `push-notifications.controller.ts`, `accounting.service.ts`, `businesses.service.ts`, `sales-price-history.spec.ts`?**
-  _High betweenness centrality (0.152) - this node is a cross-community bridge._
+- **Why does `@nestjs/common` connect `@nestjs/common` to `payroll.service.ts`, `ItemOptionsService`, `InventoryService`, `@prisma/client`, `public.service.ts`, `class-validator`, `password-recovery.e2e-spec.ts`, `@nestjs/common`, `web-push.transport.ts`, `reservation-lifecycle.ts`, `simple-tax.service.ts`, `backend/package.json`, `dependencies`, `ref_node_assert`, `fiscal-document.service.ts`, `payroll.service.spec.ts`, `CreateItemDto`, `proxy-address-security.test.cjs`, `inventory.service.ts`, `business-slug.ts`, `RegisterBusinessDto`, `ProductsController`, `fiscal-document.service.spec.ts`, `item-catalog.ts`, `movements.controller.ts`, `PushNotificationsService`, `FactusProvider`, `users.module.ts`, `shared-schedule.ts`, `accounting.service.ts`, `businesses.service.ts`, `sales-price-history.spec.ts`?**
+  _High betweenness centrality (0.155) - this node is a cross-community bridge._
 - **Should `payroll.service.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.04095172729352551 - nodes in this community are weakly interconnected._
-- **Why does `@prisma/client` connect `@prisma/client` to `payroll.service.ts`, `SettingsService`, `ItemOptionsService`, `class-validator`, `reservation-booking.spec.ts`, `temp-logic-test.js`, `password-recovery.e2e-spec.ts`, `seed.ts`, `web-push.transport.ts`, `.postOrderMovements`, `reservation-lifecycle.ts`, `ItemsService`, `availability.service.ts`, `backend/package.json`, `CreatePayrollEventDto`, `inject_afternoon_schedules.ts`, `fiscal-document.service.ts`, `.parseDate`, `payroll.service.spec.ts`, `simple-tax.service.spec.ts`, `IngredientsService`, `CreateItemDto`, `accounting.service.spec.ts`, `inventory.service.ts`, `backfill-item-stock.ts`, `CreatePayrollAdjustmentDto`, `CreateTaxRuleDto`, `UpsertTaxProfileDto`, `SimpleTaxCalculateDto`, `accounting.service.ts`, `RegisterPushSubscriptionDto`, `businesses.service.ts`, `sales-price-history.spec.ts`?**
-  _High betweenness centrality (0.099) - this node is a cross-community bridge._
-- **Should `IngredientDetailSheet.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.11707317073170732 - nodes in this community are weakly interconnected._
+- **Why does `@prisma/client` connect `@prisma/client` to `payroll.service.ts`, `SettingsService`, `ItemOptionsService`, `InventoryService`, `class-validator`, `public.service.ts`, `temp-logic-test.js`, `password-recovery.e2e-spec.ts`, `seed.ts`, `web-push.transport.ts`, `reservation-lifecycle.ts`, `simple-tax.service.ts`, `@nestjs/common`, `backend/package.json`, `CreatePayrollEventDto`, `inject_afternoon_schedules.ts`, `dependencies`, `ref_node_assert`, `fiscal-document.service.ts`, `.parseDate`, `payroll.service.spec.ts`, `AccountingService`, `IngredientsService`, `CreateItemDto`, `accounting.service.spec.ts`, `inventory.service.ts`, `backfill-item-stock.ts`, `business-slug.ts`, `CreatePayrollAdjustmentDto`, `PushNotificationsService`, `migrate-item-images-to-r2.ts`, `temp-all-services.js`, `temp-db-query.js`, `check-email-case-collisions.ts`, `shared-schedule.ts`, `accounting.service.ts`, `businesses.service.ts`, `sales-price-history.spec.ts`?**
+  _High betweenness centrality (0.093) - this node is a cross-community bridge._
+- **Should `inventory.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.0526006464883926 - nodes in this community are weakly interconnected._

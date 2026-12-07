@@ -97,6 +97,13 @@ export type PublicItemOptionGroup = {
   options: PublicItemOption[];
 };
 
+export type SharedScheduleMember = {
+  id: string;
+  name: string;
+  durationMinutes: number | null;
+  status: "ACTIVE" | "INACTIVE";
+};
+
 export type Item = {
   id: string;
   type: ItemType;
@@ -121,6 +128,9 @@ export type Item = {
   /** Detail only: business hours a service without own windows books on (read-only). */
   inheritedSchedule?: Schedule[];
   images?: { id: string; url: string; order: number }[];
+  /** F1.6-C, management only: group id and the other members sharing this service's agenda. */
+  scheduleGroupId?: string | null;
+  sharedSchedule?: SharedScheduleMember[];
   optionGroups?: PublicItemOptionGroup[];
   status: "ACTIVE" | "INACTIVE";
   saleConcept?:
