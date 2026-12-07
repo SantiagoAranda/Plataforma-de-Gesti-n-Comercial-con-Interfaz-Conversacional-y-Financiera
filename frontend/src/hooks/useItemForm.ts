@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/src/lib/api";
 import { invalidateCache } from "@/src/lib/cache";
-import { Item, ItemType, ItemImage, PendingImage, WeeklySchedule, FormErrors, ItemInventoryMode } from "@/src/types/item";
-import { generateCreationId, createInitialWeek, WEEKDAY_ENUM, formatPriceInput, timeToMinutes, minutesToTime } from "@/src/lib/itemHelpers";
+import { Item, ItemType, ItemImage, PendingImage, Schedule, WeeklySchedule, FormErrors, ItemInventoryMode } from "@/src/types/item";
+import { generateCreationId, createInitialWeek, WEEKDAY_ENUM, formatPriceInput, timeToMinutes, weekFromSchedule } from "@/src/lib/itemHelpers";
 import { getItemBadges } from "@/src/lib/itemBadges";
 import { catalogDraft, validateCatalog, durationInMinutes } from "@/src/lib/itemForm";
 import { MAX_ITEM_IMAGES } from "@/src/lib/itemImages";
@@ -110,6 +110,8 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
   const [durationInput, setDurationInput] = useState("1");
   const [week, setWeek] = useState<WeeklySchedule[]>(createInitialWeek);
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
+  // F1.6-A: legacy service booking on the business hours; null = own schedule (editable week).
+  const [inheritedSchedule, setInheritedSchedule] = useState<Schedule[] | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [editingItem, setEditingItem] = useState<Item | null>(null);
@@ -146,6 +148,7 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     setDurationInput("1");
     setWeek(createInitialWeek());
     setCurrentDayIndex(0);
+    setInheritedSchedule(null);
     setFormErrors({});
     setType("PRODUCT");
     setRequiresAppointment(true);
@@ -233,23 +236,9 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     );
     setDurationMinutesInput(String((item.durationMinutes ?? 60) % 60));
 
-    const nextWeek = createInitialWeek();
-    if (item.type === "SERVICE") {
-      nextWeek.forEach((d) => {
-        d.active = false;
-        d.ranges = [];
-      });
-      (item.schedule ?? []).forEach((slot) => {
-        const dayIdx = WEEKDAY_ENUM.indexOf(slot.weekday);
-        if (dayIdx !== -1) {
-          nextWeek[dayIdx].active = true;
-          nextWeek[dayIdx].ranges.push({
-            start: minutesToTime(slot.startMinute),
-            end: minutesToTime(slot.endMinute),
-          });
-        }
-      });
-    }
+    const nextWeek = item.type === "SERVICE" ? weekFromSchedule(item.schedule ?? []) : createInitialWeek();
+    // No own windows but business hours exist: keep that origin until the user adopts it explicitly.
+    setInheritedSchedule(item.type === "SERVICE" && !item.schedule?.length && item.inheritedSchedule?.length ? item.inheritedSchedule : null);
     setWeek(nextWeek);
     const firstActive = nextWeek.findIndex((d) => d.active);
     setCurrentDayIndex(firstActive !== -1 ? firstActive : 0);
@@ -357,7 +346,7 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
       const exactDuration = durationInMinutes(durationInput, durationMinutesInput);
       if (requiresAppointment && (exactDuration === null || exactDuration > 1440)) errors.duration = "Ingresa horas y minutos enteros (0–59), entre 5 y 1440 minutos.";
       if (exactDuration !== null) finalDuration = exactDuration;
-      if (requiresAppointment && !week.some((d) => d.active && d.ranges.length > 0)) {
+      if (requiresAppointment && !inheritedSchedule && !week.some((d) => d.active && d.ranges.length > 0)) {
         errors.schedule = "Selecciona al menos un día con horario";
       }
     }
@@ -427,7 +416,8 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
               durationInput === "1" && durationMinutesInput === "0" ? undefined : finalDuration)
           : null,
         inventoryMode: type === "SERVICE" ? "NONE" : inventoryMode,
-        schedule,
+        // Omitted (not []) while inherited, so the backend keeps the business-hours origin.
+        schedule: inheritedSchedule ? undefined : schedule,
         badges: nextBadges.length ? nextBadges : null,
         badgeText: finalBadgeText,
         badgeColor: finalBadgeColor || (finalBadgeText ? "#ef4444" : null),
@@ -549,6 +539,14 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     setDurationInput: setDurationInput,
     week: week,
     setWeek: setWeek,
+    inheritedSchedule,
+    adoptInheritedSchedule: () => {
+      if (!inheritedSchedule) return;
+      const adopted = weekFromSchedule(inheritedSchedule);
+      setWeek(adopted);
+      setCurrentDayIndex(Math.max(0, adopted.findIndex((d) => d.active)));
+      setInheritedSchedule(null);
+    },
     currentDayIndex: currentDayIndex,
     setCurrentDayIndex: setCurrentDayIndex,
     existingImages: existingImages,

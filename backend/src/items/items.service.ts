@@ -90,7 +90,8 @@ export class ItemsService {
       return await this.prisma.$transaction(async (tx) => {
         const policy = servicePolicyData(dto.type, dto);
         if (requiresAppointment({ type: dto.type, ...policy })) {
-          const windows = dto.schedule?.length ? dto.schedule : await tx.serviceScheduleWindow.findMany({
+          // Only an omitted schedule inherits the business hours; an explicit [] is validated as sent.
+          const windows = dto.schedule ?? await tx.serviceScheduleWindow.findMany({
             where: { businessId, itemId: null },
           });
           assertReservableSchedule(dto.durationMinutes, windows);
@@ -422,7 +423,17 @@ export class ItemsService {
 
     if (!item) throw new NotFoundException('Item not found');
 
-    return this.mapItemWithSchedule(item);
+    // Legacy services without own windows book on the business hours: expose them read-only.
+    const inheritedSchedule =
+      item.type === 'SERVICE' && item.scheduleWindows.length === 0
+        ? await this.prisma.serviceScheduleWindow.findMany({
+            where: { businessId, itemId: null },
+            orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
+            select: { weekday: true, startMinute: true, endMinute: true },
+          })
+        : [];
+
+    return { ...this.mapItemWithSchedule(item), inheritedSchedule };
   }
 
   async update(businessId: string, id: string, dto: UpdateItemDto) {
@@ -503,7 +514,8 @@ export class ItemsService {
       if (requiresAppointment({ type: nextType, ...policy }) &&
         (!requiresAppointment(existing) || dto.durationMinutes !== undefined || dto.schedule !== undefined)) {
         const specific = dto.schedule ?? await tx.serviceScheduleWindow.findMany({ where: { businessId, itemId: id } });
-        const windows = specific.length ? specific : await tx.serviceScheduleWindow.findMany({ where: { businessId, itemId: null } });
+        // An explicit schedule (even all days off) never falls back to the business hours.
+        const windows = specific.length || dto.schedule ? specific : await tx.serviceScheduleWindow.findMany({ where: { businessId, itemId: null } });
         assertReservableSchedule(nextDuration, windows);
       }
       await tx.item.update({
@@ -608,29 +620,21 @@ export class ItemsService {
     return this.reactivateItem(businessId, id);
   }
 
-  private async archiveItem(businessId: string, id: string) {
-    const existing = await this.prisma.item.findFirst({
-      where: { id, businessId },
-    });
-
-    if (!existing) throw new NotFoundException('Item not found');
-
-    return this.prisma.item.update({
-      where: { id },
-      data: { status: ItemStatus.INACTIVE },
-    });
+  private archiveItem(businessId: string, id: string) {
+    return this.setItemStatus(businessId, id, ItemStatus.INACTIVE);
   }
 
-  private async reactivateItem(businessId: string, id: string) {
-    const existing = await this.prisma.item.findFirst({
-      where: { id, businessId },
-    });
+  private reactivateItem(businessId: string, id: string) {
+    return this.setItemStatus(businessId, id, ItemStatus.ACTIVE);
+  }
 
-    if (!existing) throw new NotFoundException('Item not found');
-
-    return this.prisma.item.update({
-      where: { id },
-      data: { status: ItemStatus.ACTIVE },
+  /** FOR UPDATE waits for in-flight bookings (FOR SHARE) and makes later ones read the new status. */
+  private setItemStatus(businessId: string, id: string, status: ItemStatus) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockItemConfiguration(tx, businessId, [id], true);
+      const existing = await tx.item.findFirst({ where: { id, businessId } });
+      if (!existing) throw new NotFoundException('Item not found');
+      return tx.item.update({ where: { id }, data: { status } });
     });
   }
 

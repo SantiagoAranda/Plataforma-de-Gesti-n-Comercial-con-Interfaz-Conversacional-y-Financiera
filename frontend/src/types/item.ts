@@ -118,6 +118,8 @@ export type Item = {
   currentStock?: number | string;
   averageCost?: number | string;
   schedule?: Schedule[];
+  /** Detail only: business hours a service without own windows books on (read-only). */
+  inheritedSchedule?: Schedule[];
   images?: { id: string; url: string; order: number }[];
   optionGroups?: PublicItemOptionGroup[];
   status: "ACTIVE" | "INACTIVE";

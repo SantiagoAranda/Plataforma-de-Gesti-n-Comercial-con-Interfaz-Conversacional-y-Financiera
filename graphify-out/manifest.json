@@ -666,15 +666,15 @@
     "semantic_hash": "c8ac6ad52697ffcbd66a559b273c18a6"
   },
   "backend/src/items/items.service.spec.ts": {
-    "mtime": 1796400636.2736933,
-    "seen": 1796571750.5829892,
-    "ast_hash": "892ac709ba4d846476dc5d558b347301",
+    "mtime": 1796607132.2430384,
+    "seen": 1796610180.4161665,
+    "ast_hash": "29d40b72572a76cf5e5708911b56e676",
     "semantic_hash": ""
   },
   "backend/src/items/items.service.ts": {
-    "mtime": 1796400636.275697,
-    "seen": 1796571750.5829892,
-    "ast_hash": "2bd724d874d026585165255cc4fe2dc5",
+    "mtime": 1796607107.3497317,
+    "seen": 1796610180.4161665,
+    "ast_hash": "e2e4e9945ffb4b04778b67ef07ec8b15",
     "semantic_hash": ""
   },
   "backend/src/main.ts": {
@@ -2052,9 +2052,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormContent.tsx": {
-    "mtime": 1796595490.7499936,
-    "seen": 1796595525.2201676,
-    "ast_hash": "cc1bda72e6bc3badbb78698c7b0f2f3d",
+    "mtime": 1796607395.4942453,
+    "seen": 1796610180.5046859,
+    "ast_hash": "a3dc8b4b14e576515c7b217c33fc9d86",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormModal.tsx": {
@@ -2586,16 +2586,16 @@
     "semantic_hash": "d5a08d60f09664fd6fd541d2746fdacd"
   },
   "frontend/src/lib/itemHelpers.test.cjs": {
-    "mtime": 1789512660.7422328,
-    "seen": 1794172669.428216,
-    "ast_hash": "163552a6f967d3ff51087f144d7e88d7",
-    "semantic_hash": "163552a6f967d3ff51087f144d7e88d7"
+    "mtime": 1796607395.4962454,
+    "seen": 1796610180.537002,
+    "ast_hash": "99382bf3aa424ffcc80d664dbe9e7a69",
+    "semantic_hash": ""
   },
   "frontend/src/lib/itemHelpers.ts": {
-    "mtime": 1789512660.743235,
-    "seen": 1794172669.428216,
-    "ast_hash": "b5ea75dfacb9fce809b46c72d34b5d02",
-    "semantic_hash": "b5ea75dfacb9fce809b46c72d34b5d02"
+    "mtime": 1796607222.068635,
+    "seen": 1796610180.537002,
+    "ast_hash": "816af695dd15aa7460d52d3fc0af3064",
+    "semantic_hash": ""
   },
   "frontend/src/lib/itemImages.ts": {
     "mtime": 1773704731.5196693,
@@ -2748,9 +2748,9 @@
     "semantic_hash": "ea113bb364bcf9c3dd299a94274b6268"
   },
   "frontend/src/types/item.ts": {
-    "mtime": 1796400636.385015,
-    "seen": 1796571750.6659405,
-    "ast_hash": "fbeaddf475437a83ac14cb70503b4180",
+    "mtime": 1796607244.098948,
+    "seen": 1796610180.5474694,
+    "ast_hash": "961f0ff02db1111c6d7d0e4390362971",
     "semantic_hash": ""
   },
   "frontend/src/types/movements-ui.ts": {
@@ -3966,15 +3966,15 @@
     "semantic_hash": ""
   },
   "frontend/src/hooks/useItemForm.test.cjs": {
-    "mtime": 1796594270.987831,
-    "seen": 1796594557.2546506,
-    "ast_hash": "17b2030d5fd6bd09cd8ce4851f184dbd",
+    "mtime": 1796607395.4952438,
+    "seen": 1796610180.526977,
+    "ast_hash": "c4d185be5fee375741c6c136d241b30c",
     "semantic_hash": ""
   },
   "frontend/src/hooks/useItemForm.ts": {
-    "mtime": 1796577481.7090921,
-    "seen": 1796587356.1884573,
-    "ast_hash": "a4be86dae71217bafc4af8f519f9e430",
+    "mtime": 1796607395.4942453,
+    "seen": 1796610180.526977,
+    "ast_hash": "7f7014b5a7019c7215d23e0628dd3560",
     "semantic_hash": ""
   },
   "frontend/src/lib/itemCategories.ts": {
@@ -4041,6 +4041,12 @@
     "mtime": 1796577773.2499347,
     "seen": 1796587356.143437,
     "ast_hash": "e5ca31826b7335c3201ebab940eeec49",
+    "semantic_hash": ""
+  },
+  "backend/test/service-schedule-f16a.e2e-spec.ts": {
+    "mtime": 1796609742.792582,
+    "seen": 1796610180.4590766,
+    "ast_hash": "625a8118826715822bd7bfc7efde5834",
     "semantic_hash": ""
   },
   "backend/package-lock.json": {

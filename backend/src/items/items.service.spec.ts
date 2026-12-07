@@ -40,6 +40,8 @@ describe('ItemsService', () => {
         delete: jest.fn(),
       },
       inventoryMovement: { delete: jest.fn(), deleteMany: jest.fn() },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $transaction: jest.fn((fn: any) => fn(prisma)),
     };
     const service = new ItemsService(
       prisma as any,
@@ -55,6 +57,9 @@ describe('ItemsService', () => {
     expect(prisma.item.delete).not.toHaveBeenCalled();
     expect(prisma.inventoryMovement.delete).not.toHaveBeenCalled();
     expect(prisma.inventoryMovement.deleteMany).not.toHaveBeenCalled();
+    // Status changes serialize with bookings: row lock FOR UPDATE inside the transaction.
+    expect(prisma.$transaction).toHaveBeenCalled();
+    expect(JSON.stringify(prisma.$queryRaw.mock.calls[0][0])).toContain('FOR UPDATE');
 
     await service.remove('business-1', 'item-1');
     expect(prisma.item.update).toHaveBeenLastCalledWith({
@@ -192,6 +197,39 @@ describe('ItemsService', () => {
           customCategoryName: 'Repuestos',
           customSubcategoryName: null,
         }),
+      });
+    });
+
+    describe('F1.6-A explicit schedule vs business-hours fallback', () => {
+      const general = [{ weekday: 'MON', startMinute: 480, endMinute: 1080 }];
+      const withWindows = (own: any[]) => {
+        const ctx = setup({ ...existingService, requiresAppointment: true });
+        (ctx.tx.serviceScheduleWindow as any).findMany = jest.fn(({ where }: any) =>
+          Promise.resolve(where.itemId === null ? general : own));
+        (ctx.tx.item as any).create = jest.fn().mockResolvedValue({ id: 'new-1' });
+        return ctx;
+      };
+
+      it('rejects schedule: [] on update even when business hours exist', async () => {
+        const { service, tx } = withWindows([]);
+        await expect(service.update('business-1', 'svc-1', { schedule: [] } as any))
+          .rejects.toMatchObject({ response: expect.objectContaining({ code: 'SERVICE_SCHEDULE_REQUIRED' }) });
+        expect(tx.serviceScheduleWindow.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it('rejects schedule: [] on create even when business hours exist', async () => {
+        const { service, tx } = withWindows([]);
+        await expect(service.create('business-1', {
+          type: 'SERVICE', name: 'Corte', price: 1000, durationMinutes: 45, requiresAppointment: true, schedule: [],
+        } as any)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'SERVICE_SCHEDULE_REQUIRED' }) });
+        expect((tx.item as any).create).not.toHaveBeenCalled();
+      });
+
+      it('an omitted schedule keeps the legacy business-hours fallback and writes no own windows', async () => {
+        const { service, tx } = withWindows([]);
+        await service.update('business-1', 'svc-1', { price: 2000, durationMinutes: 45 } as any);
+        expect(tx.serviceScheduleWindow.deleteMany).not.toHaveBeenCalled();
+        expect(tx.serviceScheduleWindow.createMany).not.toHaveBeenCalled();
       });
     });
 

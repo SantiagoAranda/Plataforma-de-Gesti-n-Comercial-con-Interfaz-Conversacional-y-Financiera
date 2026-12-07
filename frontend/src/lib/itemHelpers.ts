@@ -88,3 +88,37 @@ export function createInitialWeek(): WeeklySchedule[] {
     ranges: day.ranges.map((range) => ({ ...range })),
   }));
 }
+
+/** Editable week built from API windows; days without windows start off. */
+export function weekFromSchedule(schedule: Array<{ weekday: string; startMinute: number; endMinute: number }>): WeeklySchedule[] {
+  const week = createInitialWeek().map((day) => ({ ...day, active: false, ranges: [] as WeeklySchedule["ranges"] }));
+  for (const slot of schedule) {
+    const day = week[WEEKDAY_ENUM.indexOf(slot.weekday)];
+    if (!day) continue;
+    day.active = true;
+    day.ranges.push({ start: minutesToTime(slot.startMinute), end: minutesToTime(slot.endMinute) });
+  }
+  return week;
+}
+
+/** «Día libre» and the day chips: an inactive day keeps its ranges in the draft (never sent). */
+export function setDayActive(week: WeeklySchedule[], index: number, active: boolean): WeeklySchedule[] {
+  return week.map((day, i) => {
+    if (i !== index) return day;
+    const ranges = active && day.ranges.length === 0 ? [{ start: "08:00", end: "12:00" }] : day.ranges;
+    return { ...day, active, ranges };
+  });
+}
+
+/**
+ * Copies the ranges of day `index`. "all": the other six days get them and become active.
+ * "active": only the other active days; days off keep their state and saved draft ranges.
+ */
+export function copyDay(week: WeeklySchedule[], index: number, target: "all" | "active"): WeeklySchedule[] {
+  const source = week[index].ranges;
+  return week.map((day, i) =>
+    i === index || (target === "active" && !day.active)
+      ? day
+      : { ...day, active: true, ranges: source.map((r) => ({ ...r })) },
+  );
+}
