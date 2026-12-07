@@ -630,9 +630,9 @@
     "semantic_hash": "bc2d1decb0357a62a95060607c51b085"
   },
   "backend/src/items/dto/create-item.dto.ts": {
-    "mtime": 1796400636.2673948,
-    "seen": 1796571750.5809891,
-    "ast_hash": "c19b35ef3c035cbe9733b8250fc4c975",
+    "mtime": 1796655678.0718553,
+    "seen": 1796659175.5373738,
+    "ast_hash": "27d5e4590504d53b3c840858e93337a5",
     "semantic_hash": ""
   },
   "backend/src/items/dto/update-item-status.dto.ts": {
@@ -642,9 +642,9 @@
     "semantic_hash": "3793f41960bd54bc726dd115a013043a"
   },
   "backend/src/items/dto/update-item.dto.ts": {
-    "mtime": 1796400636.2693992,
-    "seen": 1796571750.581989,
-    "ast_hash": "6087729ffe9b5234eb44985b512fa069",
+    "mtime": 1796655673.5202641,
+    "seen": 1796659175.5383742,
+    "ast_hash": "e52e56d3a6f444d2fdfe2f83ad472d61",
     "semantic_hash": ""
   },
   "backend/src/items/items.controller.spec.ts": {
@@ -672,9 +672,9 @@
     "semantic_hash": ""
   },
   "backend/src/items/items.service.ts": {
-    "mtime": 1796614445.9603593,
-    "seen": 1796615028.3053868,
-    "ast_hash": "68ad2014cc08663eeec502587627bf0d",
+    "mtime": 1796655742.0890627,
+    "seen": 1796659175.5403738,
+    "ast_hash": "70b5488acab0168c62f414c608abf951",
     "semantic_hash": ""
   },
   "backend/src/main.ts": {
@@ -2940,9 +2940,9 @@
     "semantic_hash": ""
   },
   "backend/src/availability/availability.service.ts": {
-    "mtime": 1796614411.4879916,
-    "seen": 1796615028.278634,
-    "ast_hash": "8d1129875b667fee98d412591b09dbc3",
+    "mtime": 1796658808.2010584,
+    "seen": 1796659175.517373,
+    "ast_hash": "11261f5a8c39ac5b76357af777a0c929",
     "semantic_hash": ""
   },
   "backend/src/availability/availability.test-utils.ts": {
@@ -3504,9 +3504,9 @@
     "semantic_hash": ""
   },
   "backend/src/reservations/reservation-lifecycle.ts": {
-    "mtime": 1796400636.2937956,
-    "seen": 1796571750.59694,
-    "ast_hash": "ba3ffc0454b92672806aba852af7a3e9",
+    "mtime": 1796655647.4968443,
+    "seen": 1796659175.5578861,
+    "ast_hash": "d440b9d9bbde6defafc49e6abb40875b",
     "semantic_hash": ""
   },
   "docs/verification/block-2.1/results.json": {
@@ -3684,9 +3684,9 @@
     "semantic_hash": ""
   },
   "backend/src/items/item-public-view.ts": {
-    "mtime": 1796400636.2703993,
-    "seen": 1796571750.5829892,
-    "ast_hash": "c6d175623e2018c8f7231cd8543525ca",
+    "mtime": 1796655778.950987,
+    "seen": 1796659175.5393739,
+    "ast_hash": "c56d5791124b71b8ff4cd11fd00cb3a2",
     "semantic_hash": ""
   },
   "backend/src/public/public-catalog-visibility.spec.ts": {
@@ -4050,15 +4050,33 @@
     "semantic_hash": ""
   },
   "backend/src/availability/schedule-group.spec.ts": {
-    "mtime": 1796614654.659148,
-    "seen": 1796615028.278634,
-    "ast_hash": "e60eed02ebf370b3b743983a96bf28f8",
+    "mtime": 1796655779.1349485,
+    "seen": 1796659175.517373,
+    "ast_hash": "aab6dac7bc9975b495c560bd78a78398",
     "semantic_hash": ""
   },
   "backend/test/service-schedule-group-f16b.e2e-spec.ts": {
-    "mtime": 1796614846.555362,
-    "seen": 1796615028.3540037,
-    "ast_hash": "d33509d725e87be6383d7ef8737b2ac9",
+    "mtime": 1796655866.9810395,
+    "seen": 1796659175.5759053,
+    "ast_hash": "0f2129b151dfbf07e117632dcd98ae6b",
+    "semantic_hash": ""
+  },
+  "backend/src/items/dto/shared-schedule.dto.spec.ts": {
+    "mtime": 1796656024.052698,
+    "seen": 1796659175.5383742,
+    "ast_hash": "12196e563d6fc502acf44293ea895f5b",
+    "semantic_hash": ""
+  },
+  "backend/src/items/shared-schedule.ts": {
+    "mtime": 1796656131.1691136,
+    "seen": 1796659175.5403738,
+    "ast_hash": "02d39122f82b52f6b8e400662389fc66",
+    "semantic_hash": ""
+  },
+  "backend/test/service-schedule-group-f16c.e2e-spec.ts": {
+    "mtime": 1796659112.3951194,
+    "seen": 1796659175.5759053,
+    "ast_hash": "c96fdc66cacee27928247e2f1d3c1c8f",
     "semantic_hash": ""
   },
   "backend/package-lock.json": {

@@ -36,7 +36,7 @@ describe('F1.6-B shared schedule groups (unit)', () => {
     expect(slots).toEqual(['08:00', '11:00']); // 09:00-10:30 taken by the member; 10:00 is free in this business only
   });
 
-  it('reserveSlot locks members FOR SHARE and the group agenda (source day of a move too) and rejects overlaps', async () => {
+  it('reserveSlot locks only its own item and the group agenda (source day of a move too) and rejects overlaps', async () => {
     const prisma = grouped([{ itemId: OTHER_ITEM_ID, date: '2030-06-19', startMinute: 540, endMinute: 600 }]);
     const service = new AvailabilityService(prisma);
     await expect(service.reserveSlot(prisma, { businessId: BUSINESS_ID, itemId: ITEM_ID, date: '2030-06-19', startMinute: 540 })).rejects.toThrow('ya no está disponible');
@@ -49,7 +49,8 @@ describe('F1.6-B shared schedule groups (unit)', () => {
       `sactec:agenda:${BUSINESS_ID}:group:${GROUP}:2030-06-19`,
       `sactec:agenda:${BUSINESS_ID}:group:${GROUP}:2030-06-20`,
     ]);
+    // Only the own item is row-locked: members are protected by the membership lock protocol (F1.6-C).
     const shareLocks = prisma.$queryRaw.mock.calls.filter((call: any[]) => JSON.stringify(call).includes('FOR SHARE'));
-    expect(JSON.stringify(shareLocks.at(-1))).toContain(OTHER_ITEM_ID);
+    expect(JSON.stringify(shareLocks)).not.toContain(OTHER_ITEM_ID);
   });
 });

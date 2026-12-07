@@ -27,7 +27,7 @@ export const isPolicyV2 = (reservation: any) => reservation?.commercialPolicyVer
 /** Policy 2 standalone reservations are free when the agreed price is exactly zero. */
 export const isFreeV2 = (reservation: any) => isPolicyV2(reservation) && reservation.priceSnapshot != null && new Prisma.Decimal(reservation.priceSnapshot).isZero();
 /** Minute-of-day "now" in America/Bogota, compared against the stored service day. */
-function bogotaNow(now: Date) {
+export function bogotaNow(now: Date) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
   const part = (key: string) => parts.find(p => p.type === key)!.value;
   return { today: `${part('year')}-${part('month')}-${part('day')}`, minute: Number(part('hour')) * 60 + Number(part('minute')) };

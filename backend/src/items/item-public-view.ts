@@ -19,6 +19,8 @@ const INTERNAL_ONLY_FIELDS = [
   'quotationDescription',
   'includeInQuotation',
   'visibleInCatalog',
+  'scheduleGroupId',
+  'sharedSchedule',
 ] as const;
 
 export function toPublicItem<

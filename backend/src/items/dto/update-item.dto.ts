@@ -15,7 +15,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { InventoryMode, ItemType, SaleConcept } from '@prisma/client';
-import { ScheduleInput } from './create-item.dto';
+import { ScheduleInput, SharedScheduleInput } from './create-item.dto';
 import { ItemCatalogFieldsDto } from './item-catalog-fields.dto';
 
 class BadgeInput {
@@ -117,4 +117,9 @@ export class UpdateItemDto extends ItemCatalogFieldsDto {
   @ValidateNested({ each: true })
   @Type(() => ScheduleInput)
   schedule?: ScheduleInput[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SharedScheduleInput)
+  sharedSchedule?: SharedScheduleInput;
 }

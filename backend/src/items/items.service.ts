@@ -17,6 +17,7 @@ import { ItemCatalogFieldsDto } from './dto/item-catalog-fields.dto';
 import { optionalText, resolveCategoryFields } from './item-catalog';
 import { assertReservableSchedule, lockItemConfiguration, requiresAppointment, servicePolicyData } from './item-service-policy';
 import { reservationReached } from '../reservations/reservation-lifecycle';
+import { applySharedSchedule, leaveGroup, lockMembership, precheckSharedSchedule, sharedScheduleLockIds, sharedScheduleOf } from './shared-schedule';
 
 @Injectable()
 export class ItemsService {
@@ -177,6 +178,10 @@ export class ItemsService {
           });
         }
 
+        // Same transaction: a rejected link leaves no half-configured service behind.
+        if (dto.sharedSchedule)
+          await applySharedSchedule(tx, businessId, item.id, dto.sharedSchedule, { eligible: requiresAppointment({ type: dto.type, ...policy }) });
+
         const created = await tx.item.findUniqueOrThrow({
           where: { id: item.id },
           include: {
@@ -189,7 +194,7 @@ export class ItemsService {
           },
         });
 
-        return this.mapItemWithSchedule(created);
+        return (await sharedScheduleOf(tx, businessId, [this.mapItemWithSchedule(created)]))[0];
       });
     } catch (error) {
       if (
@@ -208,7 +213,7 @@ export class ItemsService {
         });
 
         if (existingItem && existingItem.businessId === businessId) {
-          return this.mapItemWithSchedule(existingItem);
+          return (await sharedScheduleOf(this.prisma, businessId, [this.mapItemWithSchedule(existingItem)]))[0];
         }
       }
 
@@ -288,6 +293,7 @@ export class ItemsService {
           durationMinutes: true,
           requiresAppointment: true,
           allowWalkIn: true,
+          scheduleGroupId: true,
           badgeText: true,
           badgeColor: true,
           badges: true,
@@ -318,7 +324,7 @@ export class ItemsService {
       });
 
       return this.withSellabilityForItems(
-        items.map((item) => this.mapItemWithSchedule(item)),
+        await this.withSharedSchedule(businessId, items.map((item) => this.mapItemWithSchedule(item)), context),
         businessId,
         context,
       );
@@ -379,10 +385,18 @@ export class ItemsService {
     });
 
     return this.withSellabilityForItems(
-      items.map((item) => this.mapItemWithSchedule(item)),
+      await this.withSharedSchedule(businessId, items.map((item) => this.mapItemWithSchedule(item)), context),
       businessId,
       context,
     );
+  }
+
+  /** Shared schedule members are management data: sales and the public store never get them. */
+  private async withSharedSchedule<T extends { id: string; scheduleGroupId?: string | null }>(
+    businessId: string, items: T[], context: 'management' | 'sales' | 'public-store',
+  ) {
+    if (context !== 'management') return items.map(({ scheduleGroupId: _group, ...item }) => item);
+    return sharedScheduleOf(this.prisma, businessId, items);
   }
 
   private async withSellabilityForItems<
@@ -433,12 +447,21 @@ export class ItemsService {
           })
         : [];
 
-    return { ...this.mapItemWithSchedule(item), inheritedSchedule };
+    const [withShared] = await sharedScheduleOf(this.prisma, businessId, [this.mapItemWithSchedule(item)]);
+    return { ...withShared, inheritedSchedule };
   }
 
   async update(businessId: string, id: string, dto: UpdateItemDto) {
     const catalogData = this.catalogData(dto);
     return this.prisma.$transaction(async (tx) => {
+      // Edits that can change group membership lock the whole membership closure first, in one
+      // sorted statement (see shared-schedule.ts); plain edits keep locking only this item.
+      if (dto.sharedSchedule) {
+        await precheckSharedSchedule(tx, businessId, id, dto.sharedSchedule);
+        await lockMembership(tx, businessId, sharedScheduleLockIds(id, dto.sharedSchedule), id);
+      } else if (dto.type !== undefined || dto.requiresAppointment === false) {
+        await lockMembership(tx, businessId, [id], id);
+      }
       await lockItemConfiguration(tx, businessId, [id], true);
       const existing = await tx.item.findFirst({
         where: { id, businessId },
@@ -448,10 +471,7 @@ export class ItemsService {
 
       const nextType = dto.type ?? existing.type;
       const policy = servicePolicyData(nextType, dto, existing);
-      // Mirrors the DB CHECK: a shared agenda needs an appointment service (409 instead of a 500).
-      if (existing.scheduleGroupId && !requiresAppointment({ type: nextType, ...policy }))
-        throw new ConflictException({ code: 'SERVICE_IN_SHARED_SCHEDULE',
-          message: 'Este servicio comparte horario con otros. Desvincúlalo antes de quitarle la agenda.' });
+      const nextEligible = requiresAppointment({ type: nextType, ...policy });
       if (requiresAppointment(existing) && !requiresAppointment({ type: nextType, ...policy })) {
         const open = await tx.reservation.findMany({
           where: { businessId, itemId: id, status: { in: ['PENDING', 'CONFIRMED'] } },
@@ -462,6 +482,11 @@ export class ItemsService {
           throw new ConflictException({ code: 'SERVICE_HAS_OPEN_APPOINTMENTS',
             message: 'Hay reservas futuras o atenciones en curso. Resuélvelas antes de desactivar la agenda.' });
       }
+      // Before the item update: the DB CHECK forbids a group on a service without agenda.
+      if (dto.sharedSchedule)
+        await applySharedSchedule(tx, businessId, id, dto.sharedSchedule, { eligible: nextEligible });
+      else if (!nextEligible)
+        await leaveGroup(tx, businessId, id, existing.scheduleGroupId);
 
       const nextInventoryMode = this.resolveInventoryMode(
         nextType,
@@ -612,7 +637,7 @@ export class ItemsService {
         },
       });
 
-      return this.mapItemWithSchedule(updated);
+      return (await sharedScheduleOf(tx, businessId, [this.mapItemWithSchedule(updated)]))[0];
     });
   }
 

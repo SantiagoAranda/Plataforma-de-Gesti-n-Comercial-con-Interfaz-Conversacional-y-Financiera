@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -37,6 +39,21 @@ export class ScheduleInput {
   @IsNumber()
   @Type(() => Number)
   endMinute!: number;
+}
+
+/** F1.6-C: final composition of the shared schedule (other members only) and the one the client saw. */
+export class SharedScheduleInput {
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  itemIds!: string[];
+
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  previousItemIds!: string[];
 }
 
 export class CreateItemDto extends ItemCatalogFieldsDto {
@@ -114,4 +131,9 @@ export class CreateItemDto extends ItemCatalogFieldsDto {
   @ValidateNested({ each: true })
   @Type(() => ScheduleInput)
   schedule?: ScheduleInput[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SharedScheduleInput)
+  sharedSchedule?: SharedScheduleInput;
 }

@@ -415,10 +415,11 @@ export class AvailabilityService {
 
   /**
    * Validates a new or moved reservation and locks its agenda.
-   * Lock order: Reservation row (caller) -> own Item FOR SHARE -> group members FOR SHARE (sorted)
-   * -> advisory agenda keys (sorted). Changing a membership must lock FOR UPDATE every item of the
-   * groups involved, so it waits for in-flight bookings and they never see a half-changed group. Must run inside the
-   * same transaction that writes the reservation; the lock is held until commit.
+   * Lock order: Reservation row (caller) -> own Item FOR SHARE -> advisory agenda keys (sorted).
+   * Membership changes (items/shared-schedule.ts) lock FOR UPDATE every member of the groups involved,
+   * this item included, so the group read below cannot change until commit. Members are not locked
+   * here: taking them after the own row would break the global item order and could deadlock.
+   * Must run inside the same transaction that writes the reservation; the lock is held until commit.
    */
   async reserveSlot(tx: Prisma.TransactionClient, input: ReserveSlotInput) {
     await lockItemConfiguration(tx, input.businessId, [input.itemId]);
@@ -429,8 +430,6 @@ export class AvailabilityService {
     if (!item) throw new NotFoundException(RESERVATION_ERRORS.serviceNotFound);
     const groupId = item.scheduleGroupId ?? null;
     const occupancyIds = await this.occupancyItemIds(tx, input.businessId, item.id, groupId);
-    // Members' configuration (and membership) stays fixed until commit; own row is already held.
-    if (occupancyIds.length > 1) await lockItemConfiguration(tx, input.businessId, occupancyIds);
     if (item.type !== 'SERVICE') {
       throw new BadRequestException(RESERVATION_ERRORS.notAService);
     }

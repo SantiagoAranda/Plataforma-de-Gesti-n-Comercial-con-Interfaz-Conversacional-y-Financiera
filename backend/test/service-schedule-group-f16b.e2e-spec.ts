@@ -102,13 +102,13 @@ describe('F1.6-B shared schedule groups: one occupancy across services (isolated
     await app?.close();
   });
 
-  it('migration: CHECK rejects groups on products and on services without agenda; API cannot remove the agenda of a member', async () => {
+  it('migration: CHECK rejects groups on products and on services without agenda; the API leaves the group when the agenda of a member is turned off', async () => {
     const product: any = await items.create(bizA, { name: `F16B producto ${randomUUID().slice(0, 6)}`, type: 'PRODUCT', price: 1000 } as any);
     await expect(prisma.item.update({ where: { id: product.id }, data: { scheduleGroupId: newGroup() } })).rejects.toThrow(/scheduleGroupId_appointment_service_check/);
     const member = await service(bizA, 60, allWeek(), newGroup());
     await expect(prisma.item.update({ where: { id: member, }, data: { requiresAppointment: false } })).rejects.toThrow(/scheduleGroupId_appointment_service_check/);
-    await expect(items.update(bizA, member, { requiresAppointment: false, price: 10000 } as any)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'SERVICE_IN_SHARED_SCHEDULE' }) });
-    expect((await prisma.item.findUniqueOrThrow({ where: { id: member } })).requiresAppointment).toBe(true);
+    // F1.6-C: without open bookings the API turns the agenda off and leaves the group in one step.
+    await expect(items.update(bizA, member, { requiresAppointment: false, price: 10000 } as any)).resolves.toMatchObject({ requiresAppointment: false, scheduleGroupId: null });
     // Ungrouped services keep F1.5 behaviour: the agenda can still be switched off.
     const solo = await service(bizA, 60);
     await expect(items.update(bizA, solo, { requiresAppointment: false, price: 10000 } as any)).resolves.toMatchObject({ requiresAppointment: false });
