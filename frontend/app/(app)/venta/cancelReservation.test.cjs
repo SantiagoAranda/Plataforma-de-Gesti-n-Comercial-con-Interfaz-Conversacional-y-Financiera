@@ -9,6 +9,19 @@ const Module = require('node:module');
 const ts = require('typescript');
 const { JSDOM } = require('jsdom');
 
+// Deterministic clock: the page picks "today" from the device calendar and groups sales by business day
+// (America/Bogota). With the real clock both disagree near midnight on hosts outside Bogota, so pin the
+// zone and start at 2026-11-10 12:00 Bogota (the fixtures' day); time still advances for timers and toasts.
+process.env.TZ = 'America/Bogota';
+const RealDate = Date;
+const FIXED_NOW = RealDate.parse('2026-11-10T17:00:00.000Z');
+const clockStart = RealDate.now();
+const fakeNow = () => FIXED_NOW + (RealDate.now() - clockStart);
+global.Date = class extends RealDate {
+  constructor(...args) { super(...(args.length ? args : [fakeNow()])); }
+  static now() { return fakeNow(); }
+};
+
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost:3000/venta' });
 global.window = dom.window;
 global.document = dom.window.document;

@@ -14,6 +14,8 @@ export type Fixture = {
   itemStatus?: string;
   itemType?: string;
   allowWalkIn?: boolean;
+  // F1.6-B shared schedule group of the main service.
+  scheduleGroupId?: string | null;
   // Extra items, e.g. a service of another business or a product.
   extraItems?: Array<Record<string, unknown>>;
   anchorDate?: string;
@@ -53,6 +55,7 @@ function matches(where: any, row: any): boolean {
       const v = value instanceof Date ? value.getTime() : value;
       const n = (x: any) => (x instanceof Date ? x.getTime() : x);
       if ('not' in cond && v === n(cond.not)) return false;
+      if ('in' in cond && !cond.in.includes(v)) return false;
       if ('gte' in cond && !(v >= n(cond.gte))) return false;
       if ('lte' in cond && !(v <= n(cond.lte))) return false;
       if ('gt' in cond && !(v > n(cond.gt))) return false;
@@ -73,6 +76,7 @@ export function createFakePrisma(fixture: Fixture) {
     durationMinutes: fixture.durationMinutes,
     visibleInCatalog: true, // DB default (F1.1)
     allowWalkIn: fixture.allowWalkIn ?? true, // DB default (F1.5)
+    scheduleGroupId: fixture.scheduleGroupId ?? null,
   };
   const items: any[] = [item, ...(fixture.extraItems ?? [])];
   const windows = fixture.windows.map((w, i) => ({
@@ -123,6 +127,7 @@ export function createFakePrisma(fixture: Fixture) {
       findFirst: fake(
         (args) => items.find((i) => matches(args.where, i)) ?? null,
       ),
+      findMany: fake((args) => items.filter((i) => matches(args.where, i))),
     },
     order: { findFirst: fake(() => null) },
     serviceScheduleWindow: {

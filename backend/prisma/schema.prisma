@@ -462,6 +462,9 @@ model Item {
   requiresAppointment Boolean @default(true)
   // Prepared for F1.8. Not an authorization rule until its consumers are implemented.
   allowWalkIn Boolean @default(true)
+  // F1.6-B: services with the same id share one occupancy (each keeps its own windows and duration).
+  // DB CHECK Item_scheduleGroupId_appointment_service_check: only SERVICE with requiresAppointment.
+  scheduleGroupId String?
 
   // F1.1 catalog attributes. Public visibility is independent of `status`;
   // hiding the price never touches `price` (internal price stays mandatory).
@@ -517,6 +520,7 @@ model Item {
   @@index([inventoryMode])
   @@index([businessId, status, type])
   @@index([businessId, inventoryMode])
+  @@index([businessId, scheduleGroupId])
   // Not unique: archived (INACTIVE) items keep their code; uniqueness is decided in F1.4.
   @@index([businessId, barcode])
 }

@@ -672,9 +672,9 @@
     "semantic_hash": ""
   },
   "backend/src/items/items.service.ts": {
-    "mtime": 1796607107.3497317,
-    "seen": 1796610180.4161665,
-    "ast_hash": "e2e4e9945ffb4b04778b67ef07ec8b15",
+    "mtime": 1796614445.9603593,
+    "seen": 1796615028.3053868,
+    "ast_hash": "68ad2014cc08663eeec502587627bf0d",
     "semantic_hash": ""
   },
   "backend/src/main.ts": {
@@ -2052,9 +2052,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormContent.tsx": {
-    "mtime": 1796607395.4942453,
-    "seen": 1796610180.5046859,
-    "ast_hash": "a3dc8b4b14e576515c7b217c33fc9d86",
+    "mtime": 1796613141.4827833,
+    "seen": 1796613958.5686827,
+    "ast_hash": "b114122c57cfb9880ef17af8ed3089f4",
     "semantic_hash": ""
   },
   "frontend/src/components/mi-negocio/ItemFormModal.tsx": {
@@ -2586,15 +2586,15 @@
     "semantic_hash": "d5a08d60f09664fd6fd541d2746fdacd"
   },
   "frontend/src/lib/itemHelpers.test.cjs": {
-    "mtime": 1796607395.4962454,
-    "seen": 1796610180.537002,
-    "ast_hash": "99382bf3aa424ffcc80d664dbe9e7a69",
+    "mtime": 1796611119.3136618,
+    "seen": 1796613958.5961075,
+    "ast_hash": "6d67b2f4013173e7f0f38ee74d67092f",
     "semantic_hash": ""
   },
   "frontend/src/lib/itemHelpers.ts": {
-    "mtime": 1796607222.068635,
-    "seen": 1796610180.537002,
-    "ast_hash": "816af695dd15aa7460d52d3fc0af3064",
+    "mtime": 1796611071.4071233,
+    "seen": 1796613958.5961075,
+    "ast_hash": "7e85c3ae8410261d65f5fe0916942fc9",
     "semantic_hash": ""
   },
   "frontend/src/lib/itemImages.ts": {
@@ -2940,15 +2940,15 @@
     "semantic_hash": ""
   },
   "backend/src/availability/availability.service.ts": {
-    "mtime": 1796577323.5748396,
-    "seen": 1796587356.0909035,
-    "ast_hash": "40758228b764f154a5dd756b0ef4665d",
+    "mtime": 1796614411.4879916,
+    "seen": 1796615028.278634,
+    "ast_hash": "8d1129875b667fee98d412591b09dbc3",
     "semantic_hash": ""
   },
   "backend/src/availability/availability.test-utils.ts": {
-    "mtime": 1796577358.2230737,
-    "seen": 1796587356.0909035,
-    "ast_hash": "c648786d6bc8c55c194bf24f2e849ae0",
+    "mtime": 1796614654.5985928,
+    "seen": 1796615028.278634,
+    "ast_hash": "82e10076fc462cfb2769a312ecbe2084",
     "semantic_hash": ""
   },
   "backend/src/businesses/business-profile.spec.ts": {
@@ -3468,9 +3468,9 @@
     "semantic_hash": ""
   },
   "frontend/app/(app)/venta/cancelReservation.test.cjs": {
-    "mtime": 1794842308.1541305,
-    "seen": 1794929653.3784838,
-    "ast_hash": "b942d3aee066fc4e44a6807cf47c0ba8",
+    "mtime": 1796614245.5960476,
+    "seen": 1796615028.3615146,
+    "ast_hash": "5aa2bb9e4e6342bcd38585b2ea651a20",
     "semantic_hash": ""
   },
   "frontend/src/lib/sales/saleDates.test.cjs": {
@@ -3966,9 +3966,9 @@
     "semantic_hash": ""
   },
   "frontend/src/hooks/useItemForm.test.cjs": {
-    "mtime": 1796607395.4952438,
-    "seen": 1796610180.526977,
-    "ast_hash": "c4d185be5fee375741c6c136d241b30c",
+    "mtime": 1796613300.881735,
+    "seen": 1796613958.5870316,
+    "ast_hash": "a293fcc0f1b8ec78a1296e4e44841fd3",
     "semantic_hash": ""
   },
   "frontend/src/hooks/useItemForm.ts": {
@@ -4047,6 +4047,18 @@
     "mtime": 1796609742.792582,
     "seen": 1796610180.4590766,
     "ast_hash": "625a8118826715822bd7bfc7efde5834",
+    "semantic_hash": ""
+  },
+  "backend/src/availability/schedule-group.spec.ts": {
+    "mtime": 1796614654.659148,
+    "seen": 1796615028.278634,
+    "ast_hash": "e60eed02ebf370b3b743983a96bf28f8",
+    "semantic_hash": ""
+  },
+  "backend/test/service-schedule-group-f16b.e2e-spec.ts": {
+    "mtime": 1796614846.555362,
+    "seen": 1796615028.3540037,
+    "ast_hash": "d33509d725e87be6383d7ef8737b2ac9",
     "semantic_hash": ""
   },
   "backend/package-lock.json": {

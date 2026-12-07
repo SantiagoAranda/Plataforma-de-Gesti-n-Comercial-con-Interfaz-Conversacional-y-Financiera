@@ -28,8 +28,12 @@ export type SlotQuery = {
   allowPastDateKey?: string;
 };
 
-/** Identifies one agenda (resource + day) for transactional locking. */
-export type AgendaKey = { businessId: string; itemId: string; date: Date };
+/**
+ * Identifies one agenda (resource + day) for transactional locking. The resource is the shared
+ * schedule group when the service has one, else the service itself. Leave scheduleGroupId
+ * undefined to have lockAgenda resolve it.
+ */
+export type AgendaKey = { businessId: string; itemId: string; date: Date; scheduleGroupId?: string | null };
 
 export type ReserveSlotInput = {
   businessId: string;
@@ -136,8 +140,8 @@ export function parseDateKey(value: string) {
 }
 
 export function agendaLockKey(key: AgendaKey) {
-  // shortcut: one agenda per service; with shared groups the resource becomes `group:<id>`.
-  return `sactec:agenda:${key.businessId}:item:${key.itemId}:${formatDateKey(key.date)}`;
+  const resource = key.scheduleGroupId ? `group:${key.scheduleGroupId}` : `item:${key.itemId}`;
+  return `sactec:agenda:${key.businessId}:${resource}:${formatDateKey(key.date)}`;
 }
 
 export function mergeWindows(windows: MinuteRange[]): MinuteRange[] {
@@ -328,7 +332,14 @@ export class AvailabilityService {
    * Keys are deduplicated and sorted so concurrent callers never deadlock.
    */
   async lockAgenda(tx: Prisma.TransactionClient, keys: AgendaKey[]) {
-    const ordered = [...new Set(keys.map(agendaLockKey))].sort();
+    const groups = new Map<string, string | null>();
+    for (const key of keys) {
+      if (key.scheduleGroupId !== undefined || groups.has(key.itemId)) continue;
+      const item = await tx.item.findFirst({ where: { id: key.itemId, businessId: key.businessId }, select: { scheduleGroupId: true } });
+      groups.set(key.itemId, item?.scheduleGroupId ?? null);
+    }
+    const resolved = keys.map((key) => key.scheduleGroupId !== undefined ? key : { ...key, scheduleGroupId: groups.get(key.itemId) });
+    const ordered = [...new Set(resolved.map(agendaLockKey))].sort();
     if (ordered.length === 0) return;
     await tx.$executeRawUnsafe(
       `SET LOCAL lock_timeout = '${AGENDA_LOCK_TIMEOUT}'`,
@@ -391,16 +402,35 @@ export class AvailabilityService {
   }
 
   /**
-   * Validates a new or moved reservation and locks its agenda. Must run inside the
+   * Items whose reservations occupy the same capacity as `itemId` (itself included). A service
+   * without group stands alone; archived members still count, their bookings remain real.
+   */
+  async occupancyItemIds(db: Db, businessId: string, itemId: string, scheduleGroupId?: string | null) {
+    const groupId = scheduleGroupId !== undefined ? scheduleGroupId
+      : (await db.item.findFirst({ where: { id: itemId, businessId }, select: { scheduleGroupId: true } }))?.scheduleGroupId;
+    if (!groupId) return [itemId];
+    const members = await db.item.findMany({ where: { businessId, scheduleGroupId: groupId }, select: { id: true }, orderBy: { id: 'asc' } });
+    return [...new Set([itemId, ...members.map((m) => m.id)])];
+  }
+
+  /**
+   * Validates a new or moved reservation and locks its agenda.
+   * Lock order: Reservation row (caller) -> own Item FOR SHARE -> group members FOR SHARE (sorted)
+   * -> advisory agenda keys (sorted). Changing a membership must lock FOR UPDATE every item of the
+   * groups involved, so it waits for in-flight bookings and they never see a half-changed group. Must run inside the
    * same transaction that writes the reservation; the lock is held until commit.
    */
   async reserveSlot(tx: Prisma.TransactionClient, input: ReserveSlotInput) {
     await lockItemConfiguration(tx, input.businessId, [input.itemId]);
     const item = await tx.item.findFirst({
       where: { id: input.itemId, businessId: input.businessId },
-      select: { id: true, type: true, status: true, durationMinutes: true, requiresAppointment: true, allowWalkIn: true },
+      select: { id: true, type: true, status: true, durationMinutes: true, requiresAppointment: true, allowWalkIn: true, scheduleGroupId: true },
     });
     if (!item) throw new NotFoundException(RESERVATION_ERRORS.serviceNotFound);
+    const groupId = item.scheduleGroupId ?? null;
+    const occupancyIds = await this.occupancyItemIds(tx, input.businessId, item.id, groupId);
+    // Members' configuration (and membership) stays fixed until commit; own row is already held.
+    if (occupancyIds.length > 1) await lockItemConfiguration(tx, input.businessId, occupancyIds);
     if (item.type !== 'SERVICE') {
       throw new BadRequestException(RESERVATION_ERRORS.notAService);
     }
@@ -454,8 +484,9 @@ export class AvailabilityService {
     }
 
     await this.lockAgenda(tx, [
-      { businessId: input.businessId, itemId: item.id, date },
-      ...(input.extraLockKeys ?? []),
+      { businessId: input.businessId, itemId: item.id, date, scheduleGroupId: groupId },
+      // The source day of a move on this same service belongs to the same resource.
+      ...(input.extraLockKeys ?? []).map((key) => key.itemId === item.id && key.scheduleGroupId === undefined ? { ...key, scheduleGroupId: groupId } : key),
     ]);
 
     // Read after the lock so concurrent writers on this agenda are already committed.
@@ -468,6 +499,7 @@ export class AvailabilityService {
       },
       date,
       date,
+      occupancyIds,
     );
     // Today's schedule may not match the historical one: a past start only has to be
     // free of blocks and other bookings (which also rejects a duplicate registration).
@@ -506,7 +538,9 @@ export class AvailabilityService {
     query: Pick<SlotQuery, 'businessId' | 'itemId' | 'excludeReservationId'>,
     from: Date,
     to: Date,
+    occupancyIds?: string[],
   ) {
+    const reservationItemIds = occupancyIds ?? await this.occupancyItemIds(db, query.businessId, query.itemId);
     const [windows, blocks, reservations] = await Promise.all([
       db.serviceScheduleWindow.findMany({
         where: {
@@ -531,7 +565,8 @@ export class AvailabilityService {
       db.reservation.findMany({
         where: {
           businessId: query.businessId,
-          itemId: query.itemId,
+          // Shared group: every member's booking occupies the slot, with its own stored length.
+          ...(reservationItemIds.length > 1 ? { itemId: { in: reservationItemIds } } : { itemId: query.itemId }),
           date: { gte: from, lte: to },
           status: { not: 'CANCELLED' },
           ...(query.excludeReservationId

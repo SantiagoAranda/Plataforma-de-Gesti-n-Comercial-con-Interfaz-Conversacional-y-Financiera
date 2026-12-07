@@ -448,6 +448,10 @@ export class ItemsService {
 
       const nextType = dto.type ?? existing.type;
       const policy = servicePolicyData(nextType, dto, existing);
+      // Mirrors the DB CHECK: a shared agenda needs an appointment service (409 instead of a 500).
+      if (existing.scheduleGroupId && !requiresAppointment({ type: nextType, ...policy }))
+        throw new ConflictException({ code: 'SERVICE_IN_SHARED_SCHEDULE',
+          message: 'Este servicio comparte horario con otros. Desvincúlalo antes de quitarle la agenda.' });
       if (requiresAppointment(existing) && !requiresAppointment({ type: nextType, ...policy })) {
         const open = await tx.reservation.findMany({
           where: { businessId, itemId: id, status: { in: ['PENDING', 'CONFIRMED'] } },
