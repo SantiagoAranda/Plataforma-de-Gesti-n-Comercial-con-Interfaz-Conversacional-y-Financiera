@@ -218,6 +218,11 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
   const handleToggleComposer = () => {
     if (submitInFlightRef.current) return;
     if (composerMode !== "closed") {
+      // An existing service saves its holidays apart: closing must not drop that draft silently.
+      if (composerMode === "edit" && holidayDirtyRef.current) {
+        setToast({ message: "Tenés cambios de festivos sin guardar: guardalos o descartalos antes de cerrar.", type: "error" });
+        return;
+      }
       setComposerMode("closed");
       resetForm();
     } else {
@@ -610,16 +615,20 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
         return;
       }
 
-      if (holidayError) {
-        setToast({ message: `Servicio creado.${holidayNote}`, type: "error" });
+      // Stays open on the saved item (uploaded images included) so the holiday draft is never lost.
+      const keepEditing = (message: string) => {
+        setToast({ message, type: "error" });
         setEditingItem(savedItem);
         setComposerMode("edit");
+        setExistingImages(savedItem.images ?? existingImages);
+      };
+      if (holidayError) { keepEditing(`Servicio creado.${holidayNote}`); return; }
+      if (!wasCreating && holidayDirtyRef.current) {
+        keepEditing("Item actualizado. Los festivos siguen sin guardar: tocá «Guardar festivos» o «Descartar».");
         return;
       }
 
-      setToast(!wasCreating && holidayDirtyRef.current
-        ? { message: "Item actualizado. Los cambios de festivos no se guardaron: se guardan con su propio botón «Guardar festivos».", type: "error" }
-        : { message: wasCreating ? "Item creado" : "Item actualizado", type: "success" });
+      setToast({ message: wasCreating ? "Item creado" : "Item actualizado", type: "success" });
       setImageUploadFailed(false);
       setPendingImageFile(null);
       setComposerMode("closed");

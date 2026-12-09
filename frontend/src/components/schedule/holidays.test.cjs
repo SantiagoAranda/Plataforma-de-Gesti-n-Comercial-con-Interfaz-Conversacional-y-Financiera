@@ -99,7 +99,8 @@ function Harness({start,notices}){
  return React.createElement(React.Fragment,null,
   React.createElement('button',{onClick:()=>form.handleStartEdit(start)},'Abrir edición'),
   form.composerMode!=='closed'&&React.createElement(ItemFormContent,{...form.contentProps}),
-  React.createElement('button',{onClick:form.handleSend},'Guardar prueba'));
+  React.createElement('button',{onClick:form.handleSend},'Guardar prueba'),
+  React.createElement('button',{onClick:form.handleToggleComposer},'Cerrar prueba'));
 }
 async function reopen(start){const notices=[];render(React.createElement(Harness,{start,notices}));await click(btn('Abrir edición'));return notices;}
 async function openForm(start,opts){const s=server(opts);const notices=await reopen(start);return {s,notices};}
@@ -367,11 +368,33 @@ test('a commercial edit of the service never touches its holidays',async()=>{
  assert.ok(notices.every(n=>n.type!=='error'));
 });
 
-test('editing: unsaved holiday changes are reported when only the item is saved',async()=>{
+test('editing: saving only the item keeps the form open with the unsaved holiday draft (F1.7-C D1)',async()=>{
  const {s,notices}=await openForm(A);
  await click(card(/^Día de los Reyes Magos,/));await click(btn('Guardar prueba'));
  assert.deepEqual(writes(s).map(w=>w.url),['/items/svc-a']);
- assert.match(notices.at(-1).message,/Los cambios de festivos no se guardaron/);
+ assert.equal(notices.at(-1).type,'error');
+ assert.match(notices.at(-1).message,/^Item actualizado\. Los festivos siguen sin guardar/);
+ assert.match(label(/^Día de los Reyes Magos,/),/sin guardar/,'the draft survives the item save');
+ await click(inF('Guardar festivos'));
+ assert.deepEqual(writes(s).at(-1),{url:'/schedule/exceptions',method:'POST',body:{itemId:'svc-a',date:REYES,closed:true,reason:null}});
+});
+
+test('editing: closing with an unsaved holiday draft is refused until it is saved or discarded (F1.7-C D2)',async()=>{
+ const {notices}=await openForm(A);
+ await click(card(/^Día de los Reyes Magos,/));await click(btn('Cerrar prueba'));
+ assert.ok(screen.queryByRole('region',{name:'Festivos'}),'the form stays open');
+ assert.match(notices.at(-1).message,/cambios de festivos sin guardar/);
+ await click(inF('Descartar'));await click(btn('Cerrar prueba'));
+ assert.equal(screen.queryByRole('region',{name:'Festivos'}),null,'closes once nothing is pending');
+ // Without holiday changes the form closes at once, with no notice.
+ const n=notices.length;await click(btn('Abrir edición'));await click(btn('Cerrar prueba'));
+ assert.equal(screen.queryByRole('region',{name:'Festivos'}),null);assert.equal(notices.length,n);
+});
+
+test('a network failure is never shown raw (F1.7-C D3)',()=>{
+ assert.equal(H.holidayErrorMessage(new TypeError('Failed to fetch'),'No pudimos guardar los festivos.'),'No pudimos guardar los festivos.');
+ assert.equal(H.holidayErrorMessage(Object.assign(new Error('Servicio no encontrado'),{status:404}),'x'),'El elemento ya no existe. Actualizá la página.');
+ assert.equal(H.holidayErrorMessage(Object.assign(new Error('El año no es válido.'),{status:400}),'x'),'El año no es válido.');
 });
 
 test('services without agenda and products show no holiday controls and make no holiday calls',async()=>{

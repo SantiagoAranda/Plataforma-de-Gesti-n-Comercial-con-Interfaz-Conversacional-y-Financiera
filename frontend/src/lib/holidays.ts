@@ -138,6 +138,7 @@ export function holidayErrorMessage(error: unknown, fallback: string) {
   const code = err?.details?.code;
   if (code && FRIENDLY[code]) return FRIENDLY[code];
   if (err?.status === 404) return "El elemento ya no existe. Actualizá la página.";
-  if (err?.status && err.status >= 500) return fallback;
+  // No HTTP status: a network failure («Failed to fetch»), never shown raw.
+  if (!err?.status || err.status >= 500) return fallback;
   return typeof err?.message === "string" && err.message && !err.message.trim().startsWith("{") ? err.message : fallback;
 }
