@@ -43,6 +43,11 @@ const grouped=(subject,others,gid='g1')=>({...subject,scheduleGroupId:gid,shared
 function server({list=[A,B,C,D,PRODUCT,NOAGENDA],detail={},fail=[]}={}){
  const s={calls:[],writes:[],list,detail,fail};
  apiHandler=async(url,options={})=>{
+  // F1.7-B holiday block of the form (settings, upcoming holidays, exceptions): answered outside the recorded F1.6 calls.
+  if(url==='/schedule/holiday-settings')return {policy:'NORMAL',windows:[]};
+  if(url.endsWith('/holiday-settings'))return {policy:null,windows:[],inherited:{policy:'NORMAL',windows:[]},effective:{policy:'NORMAL',windows:[]}};
+  if(url.startsWith('/schedule/holidays'))return {year:2026,holidays:[]};
+  if(url.startsWith('/schedule/exceptions'))return [];
   s.calls.push({url,method:options.method??'GET'});
   if(options.method==='PATCH'||options.method==='POST'){
    const body=JSON.parse(options.body);s.writes.push({url,method:options.method,body});

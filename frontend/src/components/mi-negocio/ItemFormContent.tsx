@@ -1,13 +1,16 @@
 "use client";
+import { TimeSelectAMPM } from "./TimeSelectAMPM";
+import { HolidayScheduleEditor, ServiceHolidaySection, useServiceHolidays, type HolidayBridge } from "@/src/components/schedule/ServiceHolidaySettings";
+import { weekdayIndex, type DayWindow } from "@/src/lib/holidays";
 import { formatDuration } from "@/src/lib/formatters";
 import { Item, ItemCatalogAttributes } from "@/src/types/item";
 import { ItemCatalogFields } from "./ItemCatalogFields";
 
 
 import { durationInMinutes } from "@/src/lib/itemForm";
-import { CalendarDays, History, X, ChevronDown, Check, Copy } from "lucide-react";
+import { CalendarDays, History, X, ChevronDown, Check, Copy, Star } from "lucide-react";
 import { CustomSelect, CustomSelectOption } from "@/src/components/ui/CustomSelect";
-import { useState } from "react";
+import { useState, type MutableRefObject } from "react";
 import { useTaxSettings } from "@/src/hooks/useTaxSettings";
 import {
   ItemType,
@@ -23,6 +26,8 @@ import {
   parsePriceInput,
   setDayActive,
   copyDay,
+  timeToMinutes,
+  WEEKDAY_ENUM,
 } from "@/src/lib/itemHelpers";
 import { groupScheduleByDay } from "@/src/lib/availability";
 import type { SharedScheduleProps } from "@/src/lib/sharedSchedule";
@@ -156,78 +161,6 @@ function BadgeColorSelect({
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────
-// Selector de hora en formato 12h AM/PM (Colombia).
-// Recibe y emite strings en formato 24h ("14:30") para compatibilidad
-// con el estado interno del formulario y la API.
-// ────────────────────────────────────────────────────────────────────────
-function TimeSelectAMPM({
-  value,
-  onChange,
-  className,
-}: {
-  value: string;
-  onChange: (val: string) => void;
-  className?: string;
-}) {
-  const parts = value.split(":");
-  const h24 = parseInt(parts[0] ?? "8", 10);
-  const min = parseInt(parts[1] ?? "0", 10);
-  const isPM = h24 >= 12;
-  const h12 = h24 % 12 || 12;
-
-  function emit(nh12: number, nm: number, nIsPM: boolean) {
-    let h = nh12 === 12 ? 0 : nh12;
-    if (nIsPM) h += 12;
-    onChange(`${String(h).padStart(2, "0")}:${String(nm).padStart(2, "0")}`);
-  }
-
-  return (
-    <div className={`flex items-center ${className ?? ""}`}>
-      {/* Contenedor interno integrado */}
-      <div className="flex items-center bg-gray-50 border border-gray-300 rounded-md px-1.5 py-1 @max-sm/schedule:px-0.5 @max-sm/schedule:py-0 focus-within:border-[#0B3F64]">
-        <select
-          aria-label="Hora"
-          value={h12}
-          onChange={(e) => emit(Number(e.target.value), min, isPM)}
-          className="w-7 @max-sm/schedule:h-9 @max-sm/schedule:w-6 text-center bg-transparent border-none outline-none p-0 text-sm appearance-none font-semibold cursor-pointer text-neutral-800"
-        >
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-            <option key={h} value={h}>{String(h).padStart(2, "0")}</option>
-          ))}
-        </select>
-
-        <span className="text-gray-400 px-0.5 @max-sm/schedule:px-0 text-sm select-none font-semibold">:</span>
-
-        <select
-          aria-label="Minuto"
-          value={min}
-          onChange={(e) => emit(h12, Number(e.target.value), isPM)}
-          className="w-7 @max-sm/schedule:h-9 @max-sm/schedule:w-6 text-center bg-transparent border-none outline-none p-0 text-sm appearance-none font-semibold cursor-pointer text-neutral-800"
-        >
-          {/* Every minute, so saved values such as 08:05 are shown as they are, never rounded. */}
-          {Array.from({ length: 60 }, (_, m) => m).map((m) => (
-            <option key={m} value={m}>{String(m).padStart(2, "0")}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* Botón Selector AM/PM */}
-      <button
-        type="button"
-        onClick={() => emit(h12, min, !isPM)}
-        className={`ml-1.5 px-1 py-1 text-xs font-bold rounded border transition-all w-12 @max-sm/schedule:ml-1 @max-sm/schedule:h-9 @max-sm/schedule:w-8 text-center cursor-pointer select-none active:scale-95
-          ${isPM
-            ? "bg-[#0B3F64]/10 border-[#0B3F64]/30 text-[#0B3F64] font-bold"
-            : "bg-gray-100 border-gray-300 text-gray-500 font-bold"
-          }`}
-      >
-        {isPM ? "PM" : "AM"}
-      </button>
-    </div>
-  );
-}
-
 interface ItemFormContentProps {
   requiresAppointment: boolean;
   setRequiresAppointment: (value: boolean) => void;
@@ -286,6 +219,8 @@ interface ItemFormContentProps {
   setSaleConcept: (concept: "GOODS" | "SERVICES" | "HONORARIOS" | "ARRENDAMIENTOS" | "FOOD_BEVERAGES" | "OTHER") => void;
   /** F1.6-D shared agenda; absent where the form has no membership state. */
   sharedSchedule?: SharedScheduleProps;
+  /** F1.7-B holiday rules, saved apart from the item; absent where the form has no item context. */
+  holidays?: { itemId: string | null; onDirtyChange?: (dirty: boolean) => void; bridge?: MutableRefObject<HolidayBridge | null> };
 }
 
 export function ItemFormContent(props: ItemFormContentProps) {
@@ -369,6 +304,22 @@ export function ItemFormContent(props: ItemFormContentProps) {
 
   const shared = props.sharedSchedule;
   const selfName = name.trim() || "Este servicio";
+  // F1.7-B: holidays of a service with agenda, also while creating it. The special holiday schedule
+  // is edited inside «Horario de atención»; switching views only changes what is shown, never what is saved.
+  const holidaysOn = type === "SERVICE" && props.requiresAppointment && !!props.holidays;
+  const holidays = useServiceHolidays(holidaysOn, props.holidays?.itemId ?? null, { onDirtyChange: props.holidays?.onDirtyChange, bridge: props.holidays?.bridge });
+  const [scheduleView, setScheduleView] = useState<"week" | "holidays">("week");
+  const specialOn = holidaysOn && holidays.effective?.policy === "SPECIAL";
+  const editingHolidays = specialOn && scheduleView === "holidays";
+  const selectDay = (i: number) => { setCurrentDayIndex(i); setScheduleView("week"); };
+  /** Weekly windows the form has for a date's weekday; null when they live in a shared group. */
+  const weekdayWindows = (dateKey: string): DayWindow[] | null => {
+    const i = weekdayIndex(dateKey);
+    if (shared?.mode === "shared") return null;
+    if (props.inheritedSchedule) return props.inheritedSchedule.filter((s) => s.weekday === WEEKDAY_ENUM[i]).map(({ startMinute, endMinute }) => ({ startMinute, endMinute }));
+    return week[i]?.active ? week[i].ranges.map((r) => ({ startMinute: timeToMinutes(r.start), endMinute: timeToMinutes(r.end) })) : [];
+  };
+  const holidayEditor = editingHolidays && <HolidayScheduleEditor h={holidays} onBack={() => setScheduleView("week")} />;
 
   return (
     <div className="space-y-6">
@@ -713,7 +664,7 @@ export function ItemFormContent(props: ItemFormContentProps) {
           {shared && shared.mode === "own" && shared.ids.length > 0 && (
             <p className="text-xs text-slate-500">Comparte disponibilidad con {shared.ids.length === 1 ? "1 servicio" : `${shared.ids.length} servicios`}. Este horario de atención sigue siendo solo de este servicio.</p>
           )}
-          {shared?.mode === "shared" ? <SharedSchedulePanel shared={shared} selfName={selfName} /> : props.inheritedSchedule ? (
+          {shared?.mode === "shared" ? <><SharedSchedulePanel shared={shared} selfName={selfName} />{holidayEditor}</> : props.inheritedSchedule ? (<>
             <div className="rounded-3xl border border-neutral-100 bg-white shadow-sm p-4 space-y-3">
               <span className="inline-block rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-widest text-neutral-500">Horario heredado</span>
               <p className="text-xs text-neutral-600">Este servicio usa el horario general del negocio. Puedes conservarlo sin cambios o convertirlo en un horario propio editable.</p>
@@ -733,17 +684,18 @@ export function ItemFormContent(props: ItemFormContentProps) {
                 Usar como horario propio
               </button>
             </div>
-          ) : (<>
+            {holidayEditor}
+          </>) : (<>
           <div className="flex justify-between gap-1">
             {week.map((day, i) => {
-              const selected = i === currentDayIndex;
+              const selected = i === currentDayIndex && !editingHolidays;
               return (
                 <button
                   key={day.day}
                   type="button"
                   aria-pressed={selected}
                   aria-label={`${day.day}, ${day.active ? "activo" : "día libre"}`}
-                  onClick={() => setCurrentDayIndex(i)}
+                  onClick={() => selectDay(i)}
                   className={`relative flex-1 h-9 rounded-xl text-[10px] font-medium transition ${selected
                     ? day.active ? "bg-[#0B3F64] text-white shadow-md shadow-[#0B3F64]/20" : "bg-white text-[#0B3F64] ring-2 ring-inset ring-[#0B3F64]"
                     : day.active ? "bg-neutral-100 text-neutral-700" : "bg-neutral-100 text-neutral-400"}`}
@@ -755,9 +707,15 @@ export function ItemFormContent(props: ItemFormContentProps) {
                 </button>
               );
             })}
+            {specialOn && (
+              <button type="button" aria-pressed={editingHolidays} aria-label="Festivos, horario especial" onClick={() => setScheduleView("holidays")}
+                className={`flex h-9 flex-1 items-center justify-center rounded-xl transition ${editingHolidays ? "bg-[#0B3F64] text-white shadow-md shadow-[#0B3F64]/20" : "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200"}`}>
+                <Star size={12} aria-hidden="true" fill="currentColor" />
+              </button>
+            )}
           </div>
 
-            <div className="space-y-3">
+            {editingHolidays ? holidayEditor : <div className="space-y-3">
               {/* 1. Bloque de Navegación de Días */}
               <div className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg p-2 font-semibold text-gray-700">
                 <button
@@ -910,9 +868,14 @@ export function ItemFormContent(props: ItemFormContentProps) {
                   El segundo turno no puede comenzar antes de que termine el primer turno
                 </p>
               )}
-            </div>
+            </div>}
           </>)}
           {formErrors.schedule && <p className="text-[10px] font-medium text-red-500 uppercase">{formErrors.schedule}</p>}
+          {holidaysOn && (
+            <ServiceHolidaySection h={holidays} editing={editingHolidays}
+              shared={(shared?.initialIds.length ?? 0) > 0} weekdayWindows={weekdayWindows}
+              onEditSpecial={() => setScheduleView(editingHolidays ? "week" : "holidays")} />
+          )}
         </div>
       )}
 

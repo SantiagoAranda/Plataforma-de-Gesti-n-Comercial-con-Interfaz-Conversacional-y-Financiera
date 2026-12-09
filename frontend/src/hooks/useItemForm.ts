@@ -9,6 +9,7 @@ import { catalogDraft, validateCatalog, durationInMinutes } from "@/src/lib/item
 import { MAX_ITEM_IMAGES } from "@/src/lib/itemImages";
 import type { SharedScheduleMember } from "@/src/types/item";
 import { bundleOf, sameIds, type SharedScheduleIssue, type SharedScheduleProps } from "@/src/lib/sharedSchedule";
+import type { HolidayBridge } from "@/src/components/schedule/ServiceHolidaySettings";
 
 type SharedDialog = SharedScheduleProps["dialog"];
 type ApiErrorDetails = { code?: string; invalidItemIds?: string[]; currentItemIds?: string[]; total?: number; conflicts?: unknown[] };
@@ -77,6 +78,11 @@ async function compressImageFile(file: File, maxWidth = 1600, maxHeight = 1600, 
 type Notice = { message: string; type: "success" | "error" };
 export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: Notice) => void) {
   const submitInFlightRef = useRef(false);
+  // F1.7-B: an existing service saves its holidays with their own button (this only warns when the item
+  // is saved without them); a new one saves its holiday draft through the bridge right after creation.
+  const holidayDirtyRef = useRef(false);
+  const setHolidayDirty = useCallback((dirty: boolean) => { holidayDirtyRef.current = dirty; }, []);
+  const holidayBridge = useRef<HolidayBridge | null>(null);
   const loadRequest = useRef(0);
   const imageUrls = useRef(new Set<string>());
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
@@ -137,6 +143,7 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
 
   const resetForm = useCallback(() => {
     ++loadRequest.current;
+    holidayDirtyRef.current = false;
     setIsLoadingDetail(false);
     imageUrls.current.forEach(URL.revokeObjectURL);
     imageUrls.current.clear();
@@ -443,6 +450,14 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
       setInventoryMode("NONE");
     }
 
+    const creating = !(editingItem?.id ?? createdItemId);
+    const holidaysInvalid = creating && type === "SERVICE" && requiresAppointment ? holidayBridge.current?.invalid() : null;
+    if (holidaysInvalid) {
+      setTab("data");
+      setToast({ message: `Revisá el horario de festivos: ${holidaysInvalid}`, type: "error" });
+      return;
+    }
+
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
       setTab(errors.impoconsumoRate && !errors.name && !errors.price && !errors.duration && !errors.schedule ? "tax" : "data");
@@ -569,6 +584,13 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
 
       onSaved(savedItem);
 
+      // Separate endpoints, not one transaction: a failure is reported, never folded into success.
+      const bridge = holidayBridge.current;
+      const holidayError = wasCreating && type === "SERVICE" && requiresAppointment && bridge?.pending()
+        ? await bridge.commit(targetItemId)
+        : null;
+      const holidayNote = holidayError ? ` Sus festivos no se guardaron (${holidayError}); revisalos y tocá «Guardar festivos».` : "";
+
       if (failedImages.length > 0) {
         setCreatedItemId(targetItemId);
         setImageUploadFailed(true);
@@ -576,7 +598,7 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
         setToast({
           message:
             type === "SERVICE"
-              ? "Servicio creado, pero no se pudo subir la imagen. Podés reintentar la imagen sin crear otro servicio."
+              ? `Servicio creado, pero no se pudo subir la imagen. Podés reintentar la imagen sin crear otro servicio.${holidayNote}`
               : "Producto creado, pero no se pudo subir la imagen. Podés reintentar la imagen sin crear otro producto.",
           type: "error",
         });
@@ -588,10 +610,16 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
         return;
       }
 
-      setToast({
-        message: wasCreating ? "Item creado" : "Item actualizado",
-        type: "success",
-      });
+      if (holidayError) {
+        setToast({ message: `Servicio creado.${holidayNote}`, type: "error" });
+        setEditingItem(savedItem);
+        setComposerMode("edit");
+        return;
+      }
+
+      setToast(!wasCreating && holidayDirtyRef.current
+        ? { message: "Item actualizado. Los cambios de festivos no se guardaron: se guardan con su propio botón «Guardar festivos».", type: "error" }
+        : { message: wasCreating ? "Item creado" : "Item actualizado", type: "success" });
       setImageUploadFailed(false);
       setPendingImageFile(null);
       setComposerMode("closed");
@@ -674,6 +702,7 @@ export function useItemForm(onSaved: (item: Item) => void, setToast: (notice: No
     editingItem: !!editingItem,
     saleConcept: saleConcept,
     setSaleConcept: setSaleConcept,
+    holidays: { itemId: editingItem?.id ?? createdItemId ?? null, onDirtyChange: setHolidayDirty, bridge: holidayBridge },
     sharedSchedule: {
       mode: scheduleMode, setMode: showScheduleMode, selfId,
       ids: sharedIds, initialIds: initialSharedIds, knownMembers,
