@@ -159,6 +159,7 @@ export default function SalesChatComposer({
   taxSettingsEnabled: propEnabled,
   filterStatus = "ALL",
   onFilterStatusChange,
+  filterCounts,
   electronicInvoicingEnabled = false,
   searchCriterion = "GENERAL",
   onSearchCriterionChange,
@@ -166,7 +167,10 @@ export default function SalesChatComposer({
   onFiscalFilterActiveChange,
   fiscalStatusFilter = "ALL",
   onFiscalStatusFilterChange,
+  onConfirmSale,
 }: {
+  /** Solo en modo «readonly»: si se pasa, tocar «Confirmado» confirma la venta pendiente. */
+  onConfirmSale?: () => void;
   mode?: "create" | "edit" | "readonly";
   sale?: Sale | null;
   expanded: boolean;
@@ -178,6 +182,8 @@ export default function SalesChatComposer({
   taxSettingsEnabled?: boolean;
   filterStatus?: FilterStatus;
   onFilterStatusChange?: (status: FilterStatus) => void;
+  /** Cantidad por chip (ventas del período y cotizaciones vigentes). */
+  filterCounts?: { pending: number; closed: number; cancelled: number; quotations: number };
   electronicInvoicingEnabled?: boolean;
   searchCriterion?: SalesSearchCriterion;
   onSearchCriterionChange?: (criterion: SalesSearchCriterion) => void;
@@ -646,6 +652,7 @@ export default function SalesChatComposer({
 
   const renderFormBody = () => {
     const isReadonly = mode === "readonly";
+    const confirmFromReadonly = isReadonly && Boolean(onConfirmSale) && status === "PENDIENTE";
     return (
       <>
         {/* 1. Ítems de venta */}
@@ -1073,10 +1080,11 @@ export default function SalesChatComposer({
               >
                 Pendiente
               </button>
+              {/* En el detalle (solo lectura) «Confirmado» es la acción de confirmar la venta pendiente. */}
               <button
                 type="button"
-                disabled={isReadonly}
-                onClick={() => setStatus("CERRADO")}
+                disabled={isReadonly && !confirmFromReadonly}
+                onClick={() => (isReadonly ? onConfirmSale?.() : setStatus("CERRADO"))}
                 className={`flex h-9 min-w-0 items-center justify-center rounded-lg border px-1 text-[10px] font-semibold transition-all text-center ${status === "CERRADO"
                     ? "border-transparent bg-white text-slate-950 shadow-sm disabled:opacity-90"
                     : "border-transparent text-slate-500 hover:text-slate-700 disabled:opacity-60"
@@ -1212,18 +1220,17 @@ export default function SalesChatComposer({
                 }
               }}
             >
-              <button
-                type="button"
-                onClick={expanded ? onCancelComposer : onOpenComposer}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100/80 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0B3F64]/30 active:scale-95"
-                aria-label={expanded ? "Cancelar venta" : "Nueva venta"}
-              >
-                <Plus
-                  className={`h-5 w-5 transition-transform duration-300 ease-in-out ${
-                    expanded ? "rotate-[135deg]" : "rotate-0"
-                  }`}
-                />
-              </button>
+              {/* Al cargar una venta el «+» no se muestra: se cierra con la X del encabezado o tocando fuera. */}
+              {!expanded && (
+                <button
+                  type="button"
+                  onClick={onOpenComposer}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100/80 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0B3F64]/30 active:scale-95"
+                  aria-label="Nueva venta"
+                >
+                  <Plus className="h-5 w-5" />
+                </button>
+              )}
 
               {expanded ? (
                 <div className="flex h-full w-full min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 px-2 pt-0.5 leading-tight">
@@ -1337,7 +1344,7 @@ export default function SalesChatComposer({
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
-                  Pendientes
+                  Pendientes{filterCounts ? ` (${filterCounts.pending})` : ""}
                 </button>
                 <button
                   type="button"
@@ -1350,7 +1357,7 @@ export default function SalesChatComposer({
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
-                  Cerradas
+                  Cerradas{filterCounts ? ` (${filterCounts.closed})` : ""}
                 </button>
                 <button
                   type="button"
@@ -1363,7 +1370,20 @@ export default function SalesChatComposer({
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
-                  Canceladas
+                  Canceladas{filterCounts ? ` (${filterCounts.cancelled})` : ""}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onFilterStatusChange(filterStatus === "QUOTATIONS" ? "ALL" : "QUOTATIONS")
+                  }
+                  className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    filterStatus === "QUOTATIONS"
+                      ? "border-violet-700 bg-violet-100 text-violet-800 font-semibold"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  Cotizaciones{filterCounts ? ` (${filterCounts.quotations})` : ""}
                 </button>
                 </>}
                 {electronicInvoicingEnabled && onFiscalFilterActiveChange && (

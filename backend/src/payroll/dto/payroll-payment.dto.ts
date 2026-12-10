@@ -23,6 +23,17 @@ import {
   PayrollPaymentType,
 } from '@prisma/client';
 
+export class EnsureEmployeePayrollRunsDto {
+  @IsInt()
+  @Min(1900)
+  year: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  month: number;
+}
+
 export class PreparePayrollPeriodDto {
   @IsInt()
   @Min(1900)
@@ -47,10 +58,12 @@ export class PreparePayrollPeriodDto {
 }
 
 export class QueryPayrollPreparationCandidatesDto {
+  @Transform(({ value }) => typeof value === 'string' ? Number(value) : value)
   @IsInt()
   @Min(1900)
   year: number;
 
+  @Transform(({ value }) => typeof value === 'string' ? Number(value) : value)
   @IsInt()
   @Min(1)
   @Max(12)
@@ -59,6 +72,7 @@ export class QueryPayrollPreparationCandidatesDto {
   @IsIn(['MONTHLY', 'BIWEEKLY'])
   paymentCycle: 'MONTHLY' | 'BIWEEKLY';
 
+  @Transform(({ value }) => typeof value === 'string' ? Number(value) : value)
   @IsOptional()
   @IsInt()
   @Min(1)

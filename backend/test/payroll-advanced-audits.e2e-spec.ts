@@ -22,6 +22,8 @@ describe('Payroll Advanced Audits (Integration)', () => {
 
   beforeAll(async () => {
     await verifyIsolatedTestEnvironment();
+    // Isolated test DB only: the settlement audit needs the definitive flow, off by default.
+    process.env.PAYROLL_CONTRACT_TERMINATION_ENABLED = 'true';
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -186,7 +188,7 @@ describe('Payroll Advanced Audits (Integration)', () => {
       const periodJune = await prisma.payrollPeriod.create({
         data: {
           businessId,
-          year: 2026,
+          year: 2027, // June 2026 predates periodic payroll (July 2026 minimum)
           month: 6,
           paymentCycle: 'MONTHLY',
           installmentNumber: 1,
@@ -275,6 +277,7 @@ describe('Payroll Advanced Audits (Integration)', () => {
         contractId,
         {
           endDate: '2026-03-31',
+          terminationReason: 'CONTRACT_EXPIRATION',
         },
       );
 
@@ -330,7 +333,7 @@ describe('Payroll Advanced Audits (Integration)', () => {
         data: {
           businessId,
           year: 2026,
-          month: 1,
+          month: 8,
           paymentCycle: 'BIWEEKLY',
           installmentNumber: 1,
         },
@@ -397,7 +400,7 @@ describe('Payroll Advanced Audits (Integration)', () => {
         data: {
           businessId,
           year: 2026,
-          month: 2,
+          month: 9,
           paymentCycle: 'MONTHLY',
           installmentNumber: 1,
         },

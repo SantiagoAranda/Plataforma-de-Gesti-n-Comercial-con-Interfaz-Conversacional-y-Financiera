@@ -38,6 +38,7 @@ import { QueryContractSettlementsDto } from './dto/query-contract-settlements.dt
 import {
   CreatePayrollBenefitPaymentDto,
   CreatePayrollPaymentBatchDto,
+  EnsureEmployeePayrollRunsDto,
   PreparePayrollPeriodDto,
   QueryPayrollPreparationCandidatesDto,
   PreviewPayrollDto,
@@ -179,10 +180,19 @@ export class PayrollController {
     return this.payrollService.deleteEmployee(this.getBusinessId(req), id);
   }
 
+  @Get('employees/:id/deletion-check')
+  @Roles('BUSINESS')
+  getEmployeeDeletionCheck(@Req() req: any, @Param('id') id: string) {
+    return this.payrollService.getEmployeeDeletionCheck(
+      this.getBusinessId(req),
+      id,
+    );
+  }
+
   @Delete('employees/:id/hard')
   @Roles('BUSINESS')
   hardDeleteEmployee(@Req() req: any, @Param('id') id: string) {
-    return this.payrollService.hardDeleteEmployee(this.getBusinessId(req), id);
+    return this.payrollService.deleteEmployeeRecord(this.getBusinessId(req), id);
   }
 
   @Post('employees/:employeeId/contracts')
@@ -192,7 +202,21 @@ export class PayrollController {
     @Param('employeeId') employeeId: string,
     @Body() dto: CreateEmployeeContractDto,
   ) {
-    return this.payrollService.createContract(
+    return this.payrollService.createContractWithPayroll(
+      this.getBusinessId(req),
+      employeeId,
+      dto,
+    );
+  }
+
+  @Post('employees/:employeeId/payroll-runs/ensure')
+  @Roles('BUSINESS')
+  ensureEmployeePayrollRuns(
+    @Req() req: any,
+    @Param('employeeId') employeeId: string,
+    @Body() dto: EnsureEmployeePayrollRunsDto,
+  ) {
+    return this.payrollService.ensureEmployeePayrollRuns(
       this.getBusinessId(req),
       employeeId,
       dto,
@@ -221,7 +245,7 @@ export class PayrollController {
     @Param('contractId') contractId: string,
     @Body() dto: UpdateEmployeeContractDto,
   ) {
-    return this.payrollService.updateContract(
+    return this.payrollService.updateContractWithPayroll(
       this.getBusinessId(req),
       contractId,
       dto,
